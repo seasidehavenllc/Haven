@@ -279,7 +279,7 @@ export async function commerceRoutes(app: FastifyInstance) {
 
   app.get("/orders", async (req) => {
     const u = requireUser(req);
-    return prisma.order.findMany({ where: { buyerId: u.id }, include: { items: true, shipments: { include: { events: { orderBy: { occurredAt: "desc" } } } }, seller: { select: { businessName: true } } }, orderBy: { createdAt: "desc" } });
+    return prisma.order.findMany({ where: { buyerId: u.id }, include: { items: { include: { review: { select: { id: true, rating: true, body: true, sellerReply: true, hidden: true } }, variant: { select: { productId: true } } } }, shipments: { include: { events: { orderBy: { occurredAt: "desc" } } } }, seller: { select: { businessName: true } } }, orderBy: { createdAt: "desc" } });
   });
 
   app.get("/seller/orders", async (req) => {

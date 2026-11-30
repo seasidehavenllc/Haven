@@ -1,9 +1,11 @@
 "use client";
 import { useApi } from "@/lib/hooks";
+import Link from "next/link";
 import { Empty, ErrorNote, Loading, Money } from "@/components/ui";
+import { ReviewForm } from "@/components/Reviews";
 
 export default function Orders() {
-  const { data, loading, error } = useApi<any[]>("/orders");
+  const { data, loading, error, reload } = useApi<any[]>("/orders");
   if (loading) return <Loading />;
   if (error) return <ErrorNote error={error} />;
   return (
@@ -21,8 +23,13 @@ export default function Orders() {
           </div>
           <ul className="mt-2 text-muted">
             {o.items.map((i: any) => (
-              <li key={i.id}>
-                {i.quantity} × {i.titleSnapshot}
+              <li key={i.id} className="py-0.5">
+                {i.variant?.productId ? <Link href={`/p/${i.variant.productId}`}>{i.quantity} × {i.titleSnapshot}</Link> : <>{i.quantity} × {i.titleSnapshot}</>}
+                {["SHIPPED", "DELIVERED"].includes(o.status) && !i.review?.hidden && (
+                  <div>
+                    <ReviewForm itemId={i.id} existing={i.review} onSaved={reload} />
+                  </div>
+                )}
               </li>
             ))}
           </ul>

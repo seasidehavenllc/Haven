@@ -4,6 +4,7 @@ import { api } from "@/lib/api";
 import { useApi, useMe } from "@/lib/hooks";
 import { Empty, ErrorNote, Loading, ProductCard } from "@/components/ui";
 import { StreamCard } from "@/components/StreamCard";
+import { ReviewList } from "@/components/Reviews";
 
 export default function StorePage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = use(params);
@@ -61,6 +62,10 @@ export default function StorePage({ params }: { params: Promise<{ slug: string }
         ) : (
           <Empty title="No products yet" />
         )}
+      </section>
+      <section id="reviews">
+        <h2 className="mb-3 font-display text-xl font-semibold">Reviews</h2>
+        <ReviewList path={`/users/${data.owner.handle}/reviews`} sellerId={sf.sellerId} showProduct empty="No reviews yet. Buyers can rate this shop after their order ships." />
       </section>
       <section className="grid gap-4 md:grid-cols-2">
         <div className="panel p-4 text-sm">

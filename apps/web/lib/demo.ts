@@ -105,6 +105,8 @@ export async function demoApi(path: string, init: { method?: string; body?: any 
     if (base === "/videos/feed") return clone(d[qs.get("tab") === "following" ? "/videos/feed?tab=following" : "/videos/feed?tab=foryou"]);
     if (base === "/cart/totals") return cartTotals();
     if (base === "/streams" || base === "/auctions") return [];
+    // Reviews need a real server (verified purchases only), so the demo shows none.
+    if (/\/reviews$/.test(base)) return { summary: { average: null, count: 0, breakdown: { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 } }, reviews: [], next: null };
     if (/^\/(products|streams|auctions|stores|videos|users)\//.test(base)) throw notFound();
     throw needsServer();
   }

@@ -13,7 +13,7 @@ import { notify } from "../notify";
  * your own account. Moderators act on reports in Admin → Reports.
  */
 
-export const REPORT_TARGETS = ["video", "comment", "stream", "chat", "user", "product"] as const;
+export const REPORT_TARGETS = ["video", "comment", "stream", "chat", "user", "product", "review"] as const;
 type Target = (typeof REPORT_TARGETS)[number];
 
 /** Everyone this person has blocked or been blocked by. Content between them is hidden both ways. */
@@ -44,6 +44,8 @@ async function ownerOf(type: Target, id: string): Promise<string | null | undefi
       return (await prisma.product.findUnique({ where: { id }, select: { seller: { select: { userId: true } } } }))?.seller.userId;
     case "user":
       return (await prisma.user.findUnique({ where: { id }, select: { id: true } }))?.id;
+    case "review":
+      return (await prisma.review.findUnique({ where: { id }, select: { userId: true } }))?.userId;
   }
 }
 
@@ -196,6 +198,9 @@ export async function safetyRoutes(app: FastifyInstance) {
           await prisma.livestream.update({ where: { id: b.targetId }, data: { status: "ENDED" } });
           emit(`stream:${b.targetId}`, "stream:status", { status: "ENDED" });
           break;
+        case "review":
+          await prisma.review.update({ where: { id: b.targetId }, data: { hidden: true } });
+          break;
         case "user":
           throw badRequest("To act on a person, suspend them instead");
       }
@@ -237,6 +242,10 @@ async function preview(type: Target, id: string) {
     case "product": {
       const p = await prisma.product.findUnique({ where: { id }, select: { title: true, status: true, seller: { select: { user: { select: { handle: true } } } } } });
       return p && { text: p.title, by: p.seller.user.handle, status: p.status, link: `/p/${id}` };
+    }
+    case "review": {
+      const r = await prisma.review.findUnique({ where: { id }, select: { rating: true, body: true, hidden: true, productId: true, user: { select: { handle: true } } } });
+      return r && { text: `${"★".repeat(r.rating)} ${r.body || "(no text)"}`, by: r.user.handle, status: r.hidden ? "REMOVED" : "VISIBLE", link: `/p/${r.productId}` };
     }
     case "user": {
       const u = await prisma.user.findUnique({ where: { id }, select: { handle: true, displayName: true, bio: true, status: true } });

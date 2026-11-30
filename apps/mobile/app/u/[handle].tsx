@@ -8,11 +8,12 @@ import { block, choose, report } from "@/lib/safety";
 import { manageListing } from "@/lib/listing";
 import { SITE } from "@/components/LiveShow";
 import { Avatar, Empty, ErrorNote, Icon, Loading, T, minPrice, stock, useColors } from "@/components/ui";
+import { ReviewSection } from "@/components/Reviews";
 
 const compact = (n: number) => (n >= 1_000_000 ? `${(n / 1_000_000).toFixed(1)}M` : n >= 10_000 ? `${Math.round(n / 1000)}K` : n >= 1000 ? `${(n / 1000).toFixed(1)}K` : String(n));
 const when = (d: string) => new Date(d).toLocaleString([], { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 
-type Tab = "shop" | "videos" | "about";
+type Tab = "shop" | "videos" | "reviews" | "about";
 type Sort = "new" | "price_low" | "price_high";
 
 /**
@@ -55,7 +56,7 @@ export default function Profile() {
   const seller = p.blocked ? null : p.seller;
   const current: Tab = tab ?? (seller ? "shop" : "videos");
   const cover: string | null = p.blocked ? null : p.coverUrl ?? seller?.storefront?.bannerUrl ?? null;
-  const tabs: Tab[] = seller ? ["shop", "videos", "about"] : ["videos", "about"];
+  const tabs: Tab[] = seller ? ["shop", "videos", "reviews", "about"] : ["videos", "about"];
 
   async function toggleFollow() {
     const next = !p.followedByMe;
@@ -244,9 +245,9 @@ export default function Profile() {
         {tabs.map((t) => (
           <Pressable key={t} onPress={() => setTab(t)} style={{ flex: 1, alignItems: "center", paddingVertical: 10 }} accessibilityRole="tab" accessibilityState={{ selected: current === t }}>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 5 }}>
-              <Icon name={t === "shop" ? "storefront" : t === "videos" ? "play-circle" : "information-circle"} size={16} color={current === t ? c.ink : c.muted} />
+              <Icon name={t === "shop" ? "storefront" : t === "videos" ? "play-circle" : t === "reviews" ? "star" : "information-circle"} size={16} color={current === t ? c.ink : c.muted} />
               <T size={14} weight="700" color={current === t ? c.ink : c.muted}>
-                {t === "shop" ? `Shop${seller?.stats?.products ? ` ${compact(seller.stats.products)}` : ""}` : t === "videos" ? "Videos" : "About"}
+                {t === "shop" ? `Shop${seller?.stats?.products ? ` ${compact(seller.stats.products)}` : ""}` : t === "videos" ? "Videos" : t === "reviews" ? "Reviews" : "About"}
               </T>
             </View>
             <View style={{ position: "absolute", bottom: -1, height: 3, width: 44, borderRadius: 2, backgroundColor: current === t ? c.brand : "transparent" }} />
@@ -312,6 +313,13 @@ export default function Profile() {
             </Pressable>
           )}
         />
+      ) : current === "reviews" && seller ? (
+        <ScrollView contentContainerStyle={{ padding: pad, paddingTop: 0, paddingBottom: 40 }}>
+          {header}
+          <View style={{ marginTop: 14 }}>
+            <ReviewSection path={`/users/${p.handle}/reviews`} sellerId={seller.id} showProduct empty="No reviews yet. Buyers can rate this shop after their order ships." />
+          </View>
+        </ScrollView>
       ) : (
         <ScrollView contentContainerStyle={{ padding: pad, paddingTop: 0, paddingBottom: 40 }}>
           {header}

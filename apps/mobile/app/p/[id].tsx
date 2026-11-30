@@ -5,8 +5,9 @@ import { api } from "@/lib/api";
 import { useApi, useMe, useRealtime } from "@/lib/hooks";
 import { report } from "@/lib/safety";
 import { confirmDelete, setShown } from "@/lib/listing";
+import { Btn, Chip, ErrorNote, Icon, Loading, Money, Notice, T, s, useColors } from "@/components/ui";
+import { ReviewSection } from "@/components/Reviews";
 import { BulkPricing, QtyStepper, WholesaleEditor } from "@/components/Wholesale";
-import { Btn, Chip, ErrorNote, Loading, Money, Notice, T, s, useColors } from "@/components/ui";
 
 export default function ProductScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -53,6 +54,11 @@ export default function ProductScreen() {
           {p.condition ? ` · ${p.condition.replace(/_/g, " ").toLowerCase()}` : ""}
           {p.brand ? ` · ${p.brand}` : ""}
         </T>
+        {data.rating?.count > 0 && (
+          <T size={13}>
+            <Icon name="star" size={12} color={c.warn} /> <T size={13} weight="700">{data.rating.average.toFixed(1)}</T> <T size={13} color={c.muted}>({data.rating.count} {data.rating.count === 1 ? "review" : "reviews"})</T>
+          </T>
+        )}
         {v && <Money cents={v.priceCents} size={24} />}
         {me && me.seller?.id !== p.sellerId && (
           <Pressable hitSlop={8} accessibilityLabel="Report this listing" onPress={() => report("product", p.id, "this listing")} style={{ alignSelf: "flex-start" }}>
@@ -123,17 +129,10 @@ export default function ProductScreen() {
         />
         {added && <Btn kind="ghost" title="Go to cart" onPress={() => router.push("/cart")} />}
         <T style={{ lineHeight: 22 }}>{p.description}</T>
-        {!!p.reviews?.length && (
-          <View style={{ gap: 8 }}>
-            <T size={18} weight="700">Reviews</T>
-            {p.reviews.map((r: any) => (
-              <View key={r.id} style={[s.card, { borderColor: c.line }]}>
-                <T weight="600">{"★".repeat(r.rating)} {r.user.displayName}{r.orderItemId ? " · verified purchase" : ""}</T>
-                {r.body && <T size={14}>{r.body}</T>}
-              </View>
-            ))}
-          </View>
-        )}
+        <View style={{ gap: 8 }}>
+          <T size={18} weight="700">Reviews</T>
+          <ReviewSection path={`/products/${p.id}/reviews`} sellerId={p.sellerId} empty="No reviews yet. Only buyers who purchased this item can review it." />
+        </View>
       </View>
     </ScrollView>
   );
