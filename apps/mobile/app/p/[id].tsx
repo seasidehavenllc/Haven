@@ -7,6 +7,7 @@ import { report } from "@/lib/safety";
 import { confirmDelete, setShown } from "@/lib/listing";
 import { Btn, Chip, ErrorNote, Icon, Loading, Money, Notice, T, s, useColors } from "@/components/ui";
 import { ReviewSection } from "@/components/Reviews";
+import { BulkPricing, QtyStepper, WholesaleEditor } from "@/components/Wholesale";
 
 export default function ProductScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -18,6 +19,7 @@ export default function ProductScreen() {
   const [err, setErr] = useState<any>(null);
   const [added, setAdded] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [qtyInput, setQty] = useState(0);
 
   useRealtime(`product:${id}`, {
     "inventory:changed": (v: any) => setData((d: any) => d && { ...d, product: { ...d.product, variants: d.product.variants.map((x: any) => (x.id === v.id ? { ...x, quantity: v.quantity } : x)) } }),
@@ -27,6 +29,8 @@ export default function ProductScreen() {
   if (error || !data) return <View style={s.screen}><ErrorNote error={error} /></View>;
   const p = data.product;
   const v = p.variants.find((x: any) => x.id === variantId) ?? p.variants.find((x: any) => x.quantity > 0) ?? p.variants[0];
+  const moq = p.minOrderQty ?? 1;
+  const qty = Math.max(moq, qtyInput);
 
   return (
     <ScrollView contentContainerStyle={{ paddingBottom: 40 }}>
@@ -90,6 +94,7 @@ export default function ProductScreen() {
                 <Btn kind="danger" icon="trash-outline" title="Delete" style={{ flex: 1 }} onPress={async () => { if (await confirmDelete(p)) router.back(); }} />
               </View>
             )}
+            {p.status !== "ARCHIVED" && <WholesaleEditor product={p} onSaved={(u) => setData((d: any) => ({ ...d, product: { ...d.product, minOrderQty: u.minOrderQty, bulkTiers: u.bulkTiers } }))} />}
           </View>
         )}
         {p.variants.length > 1 && (
@@ -100,6 +105,8 @@ export default function ProductScreen() {
           </View>
         )}
         {v && v.quantity > 0 && v.quantity <= 3 && <T size={13} color={c.live}>Only {v.quantity} left</T>}
+        {v && <BulkPricing product={p} baseCents={v.priceCents} qty={qty} />}
+        {v && v.quantity > 0 && <QtyStepper value={qty} min={moq} max={Math.max(moq, v.quantity)} onChange={setQty} />}
         <ErrorNote error={err} />
         {added && <Notice tone="ok">Added to cart.</Notice>}
         <Btn
@@ -111,7 +118,7 @@ export default function ProductScreen() {
             setBusy(true);
             setErr(null);
             try {
-              await api("/cart/items", { body: { variantId: v.id, quantity: 1 } });
+              await api("/cart/items", { body: { variantId: v.id, quantity: qty } });
               setAdded(true);
             } catch (e) {
               setErr(e);

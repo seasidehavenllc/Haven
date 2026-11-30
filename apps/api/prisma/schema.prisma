@@ -63,6 +63,7 @@ model User {
   followers              Follow[]                @relation("followee")
   wishlist               WishlistItem[]
   notifications          Notification[]
+  streamReminders        StreamReminder[]
   pushDevices            PushDevice[]
   notificationPreference NotificationPreference?
   videos                 Video[]
@@ -308,6 +309,10 @@ model Product {
   shippingWeightGrams Int?
   /// When true the product is offered in the seller's live product menu automatically.
   liveMenuEnabled     Boolean          @default(true)
+  /// Wholesale: fewest units (across variants) a buyer can order in one checkout.
+  minOrderQty         Int              @default(1)
+  /// Wholesale: quantity tiers, [{ minQty, percentOff }]. See packages/shared/src/wholesale.ts.
+  bulkTiers           Json             @default("[]")
   sourceScanId        String?          @unique
   createdAt           DateTime         @default(now())
   updatedAt           DateTime         @updatedAt
@@ -686,6 +691,8 @@ model Livestream {
   aiPaused        Boolean       @default(false)
   status          StreamStatus  @default(SCHEDULED)
   scheduledFor    DateTime?
+  /// When the "starting soon" reminder went out to followers, so it's only sent once.
+  reminderSentAt  DateTime?
   startedAt       DateTime?
   endedAt         DateTime?
   videoProvider   String?
@@ -704,6 +711,7 @@ model Livestream {
   auctions Auction[]
   aiEvents AiTranscriptEntry[]
   mutes    StreamMute[]
+  reminders StreamReminder[]
 
   @@index([status, scheduledFor])
   @@index([sellerId])
@@ -722,6 +730,18 @@ model StreamProduct {
 }
 
 /// A viewer the host muted in one show: they can still watch and buy, but can't chat in it.
+/// A viewer who tapped "Remind me" on an upcoming show (followers are reminded automatically).
+model StreamReminder {
+  userId    String
+  user      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  streamId  String
+  stream    Livestream @relation(fields: [streamId], references: [id], onDelete: Cascade)
+  createdAt DateTime   @default(now())
+
+  @@id([userId, streamId])
+  @@index([streamId])
+}
+
 model StreamMute {
   id        String     @id @default(cuid())
   streamId  String

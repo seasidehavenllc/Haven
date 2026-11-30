@@ -47,6 +47,10 @@ export default function CartPage() {
     );
   }
   const items = cart?.items ?? [];
+  const lineOf = (variantId: string) => totals.data?.lines?.find((l: any) => l.variantId === variantId);
+  const minimums: any[] = totals.data?.minimums ?? [];
+  const setQty = (variantId: string, quantity: number) =>
+    quantity >= 1 && api("/cart/items", { body: { variantId, quantity } }).then(reload, setErr);
   return (
     <div className="grid gap-8 md:grid-cols-[1fr_380px]">
       <section>
@@ -66,13 +70,29 @@ export default function CartPage() {
                   <Link href={`/p/${i.variant.product.id}`} className="font-medium">
                     {i.variant.product.title}
                   </Link>
-                  <div className="text-muted">
-                    {i.variant.name} · qty {i.quantity}
-                    {i.variant.quantity < i.quantity && <span className="ml-1 text-live">only {i.variant.quantity} left</span>}
+                  <div className="flex items-center gap-2 text-muted">
+                    {i.variant.name} ·
+                    <input aria-label="Quantity" className="input w-20 px-2 py-1" type="number" min={1} defaultValue={i.quantity} key={i.quantity} onBlur={(e) => Number(e.target.value) !== i.quantity && setQty(i.variantId, Number(e.target.value))} />
+                    {i.variant.quantity < i.quantity && <span className="text-live">only {i.variant.quantity} left</span>}
                   </div>
+                  {lineOf(i.variantId)?.percentOff > 0 && (
+                    <div className="text-xs text-ok">
+                      Bulk price {lineOf(i.variantId).percentOff}% off: <Money cents={lineOf(i.variantId).unitPriceCents} /> each
+                    </div>
+                  )}
+                  {lineOf(i.variantId)?.nextTier && (
+                    <div className="text-xs text-brand-light">
+                      Order {lineOf(i.variantId).nextTier.minQty}+ in total for {lineOf(i.variantId).nextTier.percentOff}% off
+                    </div>
+                  )}
                 </div>
                 <div className="text-sm font-semibold">
-                  <Money cents={i.variant.priceCents * i.quantity} />
+                  {lineOf(i.variantId)?.percentOff > 0 && (
+                    <s className="mr-1 font-normal text-muted">
+                      <Money cents={i.variant.priceCents * i.quantity} />
+                    </s>
+                  )}
+                  <Money cents={(lineOf(i.variantId)?.unitPriceCents ?? i.variant.priceCents) * i.quantity} />
                 </div>
                 <button className="text-xs text-muted hover:text-live" onClick={() => api(`/cart/items/${i.variantId}`, { method: "DELETE" }).then(reload)}>
                   Remove
@@ -113,10 +133,15 @@ export default function CartPage() {
           )}
           {caps.data && !caps.data.payments.provider && <p className="text-xs text-warn">Payments aren't connected on this server yet (needs STRIPE_SECRET_KEY).</p>}
           {caps.data?.payments.provider === "test" && <p className="text-xs text-warn">Test mode: checkout uses a test payment and no money moves.</p>}
+          {minimums.map((m) => (
+            <p key={m.productId} className="text-xs text-warn">
+              “{m.title}” has a minimum order of {m.minOrderQty} units. You have {m.quantity}.
+            </p>
+          ))}
           <ErrorNote error={err} />
           <button
             className="btn-primary w-full py-3"
-            disabled={busy || !address.line1 || !address.city || !address.postalCode}
+            disabled={busy || minimums.length > 0 || !address.line1 || !address.city || !address.postalCode}
             onClick={async () => {
               setBusy(true);
               setErr(null);

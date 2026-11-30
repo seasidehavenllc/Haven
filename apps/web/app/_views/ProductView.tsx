@@ -7,6 +7,7 @@ import { useApi, useMe, useRealtime } from "@/lib/hooks";
 import { SafetyMenu } from "@/components/Safety";
 import { ErrorNote, Loading, Money, ProductCard } from "@/components/ui";
 import { RatingBadge, ReviewList } from "@/components/Reviews";
+import { discounted, readTiers, tierFor } from "@haven/shared";
 
 export default function ProductPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
@@ -14,6 +15,7 @@ export default function ProductPage({ params }: { params: Promise<{ id: string }
   const { data, error, loading, setData } = useApi<any>(`/products/${id}`);
   const { me } = useMe();
   const [variantId, setVariantId] = useState<string | null>(null);
+  const [qtyInput, setQtyInput] = useState(0);
   const [img, setImg] = useState(0);
   const [msg, setMsg] = useState<string | null>(null);
   const [err, setErr] = useState<any>(null);
@@ -28,11 +30,14 @@ export default function ProductPage({ params }: { params: Promise<{ id: string }
   if (error || !data) return <ErrorNote error={error} />;
   const p = data.product;
   const v = p.variants.find((x: any) => x.id === variantId) ?? p.variants.find((x: any) => x.quantity > 0) ?? p.variants[0];
+  const tiers = readTiers(p.bulkTiers);
+  const moq = p.minOrderQty ?? 1;
+  const qty = Math.max(moq, qtyInput || 1);
 
   async function addToCart() {
     setErr(null);
     try {
-      await api("/cart/items", { body: { variantId: v.id, quantity: 1 } });
+      await api("/cart/items", { body: { variantId: v.id, quantity: qty } });
       setMsg("Added to cart");
     } catch (e: any) {
       if (e.status === 401) router.push(`/login?next=/p/${id}`);
@@ -94,8 +99,23 @@ export default function ProductPage({ params }: { params: Promise<{ id: string }
               </div>
             </div>
           )}
+          {(moq > 1 || tiers.length > 0) && (
+            <div className="rounded-xl border border-line p-3 text-sm">
+              <div className="label">Wholesale pricing</div>
+              {moq > 1 && <div className="text-muted">Minimum order: {moq} units</div>}
+              {tiers.map((t) => (
+                <div key={t.minQty} className={`flex justify-between ${tierFor(tiers, qty)?.minQty === t.minQty ? "font-semibold text-ok" : ""}`}>
+                  <span>{t.minQty}+ units</span>
+                  <span>
+                    <Money cents={discounted(v.priceCents, t.percentOff)} /> each ({t.percentOff}% off)
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
           <div className="text-sm">{v.quantity === 0 ? <span className="font-semibold text-live">Sold out</span> : v.quantity <= 3 ? <span className="font-semibold text-warn">Only {v.quantity} left</span> : <span className="text-ok">In stock</span>}</div>
           <div className="flex gap-2">
+            <input aria-label="Quantity" className="input w-20" type="number" min={moq} max={v.quantity || undefined} value={qty} onChange={(e) => setQtyInput(Number(e.target.value))} />
             <button className="btn-primary flex-1 py-3" disabled={v.quantity === 0} onClick={addToCart}>
               Add to cart
             </button>

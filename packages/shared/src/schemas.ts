@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { ProductConditions, Roles, StreamModes, CohostModes } from "./enums";
+import { BulkTiersInput, MinOrderQtyInput } from "./wholesale";
 
 const slug = z.string().min(2).max(60).regex(/^[a-z0-9-]+$/, "lowercase letters, numbers and dashes only");
 
@@ -44,6 +45,10 @@ export const ProductInput = z.object({
   imageUrls: z.array(z.string()).max(12).default([]),
   shippingWeightGrams: z.number().int().positive().optional(),
   status: z.enum(["DRAFT", "ACTIVE"]).default("ACTIVE"),
+  /** Wholesale: smallest number of units (across variants) a buyer can order. */
+  minOrderQty: MinOrderQtyInput.default(1),
+  /** Wholesale: quantity discounts, e.g. [{ minQty: 10, percentOff: 15 }]. */
+  bulkTiers: BulkTiersInput.default([]),
   variants: z.array(VariantInput).min(1).max(100),
 });
 export type ProductInput = z.infer<typeof ProductInput>;
@@ -60,7 +65,7 @@ export const ProductQuery = z.object({
   pageSize: z.coerce.number().int().min(1).max(60).default(24),
 });
 
-export const CartItemInput = z.object({ variantId: z.string(), quantity: z.number().int().min(1).max(99) });
+export const CartItemInput = z.object({ variantId: z.string(), quantity: z.number().int().min(1).max(10000) });
 
 export const AddressInput = z.object({
   name: z.string().min(1).max(120),

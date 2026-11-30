@@ -52,6 +52,12 @@ function SellerHome() {
         <Icon name="chevron-forward" size={18} color={c.muted} />
       </Pressable>
 
+      <Pressable onPress={() => router.push("/earnings")} style={[s.card, { borderColor: c.line, backgroundColor: c.card, flexDirection: "row", alignItems: "center", gap: 12 }]} accessibilityRole="button" accessibilityLabel="Earnings and payouts">
+        <Icon name="wallet-outline" size={22} color={c.brand} />
+        <T size={16} weight="700" style={{ flex: 1 }}>Earnings and payouts</T>
+        <Icon name="chevron-forward" size={18} color={c.muted} />
+      </Pressable>
+
       {open.some((x) => x.status === "LIVE" || x.status === "PAUSED") ? null : <GoLive />}
 
       {!!open.length && <T size={18} weight="700">Your shows</T>}

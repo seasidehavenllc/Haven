@@ -13,6 +13,7 @@ const tabs = [
   ["/seller/orders", "Orders"],
   ["/seller/reviews", "Reviews"],
   ["/seller/shipping", "Shipping"],
+  ["/seller/earnings", "Earnings"],
   ["/seller/ai-agents", "AI salespeople"],
   ["/seller/ai", "AI plan & credits"],
 ];
