@@ -1,6 +1,6 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
-import { CartItemInput, CheckoutInput } from "@haven/shared";
+import { CartItemInput, CheckoutInput, bulkUnitPrice, nextTier, readTiers, tierFor } from "@haven/shared";
 import { prisma, type Tx } from "../db";
 import { requireSeller, requireUser } from "../lib/auth";
 import { badRequest, conflict, notFound, HttpError } from "../lib/errors";
@@ -14,6 +14,33 @@ import { completeCreditPackPayment } from "./billing";
 import { trackManualShipment } from "./shipping";
 
 type Line = { variantId: string; quantity: number; unitPriceCents?: number };
+
+type PricedProduct = { id: string; title: string; minOrderQty: number; bulkTiers: unknown };
+
+/**
+ * Wholesale pricing for a set of lines. A product's tier is picked from the buyer's total units of
+ * that product across its variants; lines with a fixed server price (auction wins) don't count and
+ * aren't discounted. Also reports products below their minimum order quantity.
+ */
+export function priceLines<L extends { v: { priceCents: number; product: PricedProduct }; qty: number; fixed?: number }>(lines: L[]) {
+  const qtyByProduct = new Map<string, number>();
+  for (const l of lines) if (l.fixed == null) qtyByProduct.set(l.v.product.id, (qtyByProduct.get(l.v.product.id) ?? 0) + l.qty);
+  const priced = lines.map((l) => {
+    if (l.fixed != null) return { ...l, price: l.fixed, percentOff: 0, nextTier: null };
+    const tiers = readTiers(l.v.product.bulkTiers);
+    const productQty = qtyByProduct.get(l.v.product.id)!;
+    return { ...l, price: bulkUnitPrice(l.v.priceCents, tiers, productQty), percentOff: tierFor(tiers, productQty)?.percentOff ?? 0, nextTier: nextTier(tiers, productQty) };
+  });
+  const seen = new Set<string>();
+  const shortfalls = [];
+  for (const l of lines) {
+    const p = l.v.product;
+    const qty = qtyByProduct.get(p.id);
+    if (qty != null && !seen.has(p.id) && qty < p.minOrderQty) shortfalls.push({ productId: p.id, title: p.title, minOrderQty: p.minOrderQty, quantity: qty });
+    seen.add(p.id);
+  }
+  return { priced, shortfalls };
+}
 
 /** Guarded stock decrement: succeeds only if enough stock remains. Safe under concurrency. */
 export async function takeStock(tx: Tx, variantId: string, qty: number, reason: string, refId: string) {
@@ -51,13 +78,19 @@ export async function placeOrder(opts: {
       where: { id: { in: opts.lines.map((l) => l.variantId) } },
       include: { product: { include: { seller: true } } },
     });
-    const bySeller = new Map<string, { v: (typeof variants)[number]; qty: number; price: number }[]>();
-    for (const l of opts.lines) {
+    const raw = opts.lines.map((l) => {
       const v = variants.find((x) => x.id === l.variantId);
       if (!v || v.product.status !== "ACTIVE" || v.product.seller.status !== "APPROVED") throw conflict("An item in your cart is no longer available", { variantId: l.variantId });
       if (v.product.seller.userId === opts.buyerId) throw badRequest("You cannot buy your own product");
-      if (!bySeller.has(v.product.sellerId)) bySeller.set(v.product.sellerId, []);
-      bySeller.get(v.product.sellerId)!.push({ v, qty: l.quantity, price: l.unitPriceCents ?? v.priceCents });
+      return { v, qty: l.quantity, fixed: l.unitPriceCents };
+    });
+    const { priced, shortfalls } = priceLines(raw);
+    const short = shortfalls[0];
+    if (short) throw badRequest(`"${short.title}" has a minimum order of ${short.minOrderQty} units`, { productId: short.productId, minOrderQty: short.minOrderQty, quantity: short.quantity });
+    const bySeller = new Map<string, typeof priced>();
+    for (const l of priced) {
+      if (!bySeller.has(l.v.product.sellerId)) bySeller.set(l.v.product.sellerId, []);
+      bySeller.get(l.v.product.sellerId)!.push(l);
     }
     // Shipping comes from each seller's own rules, computed here on the server.
     const profiles = await tx.sellerShippingProfile.findMany({ where: { sellerId: { in: [...bySeller.keys()] } } });
@@ -174,14 +207,17 @@ export async function commerceRoutes(app: FastifyInstance) {
   /** What checkout will charge right now, per seller, with shipping from each seller's rules. */
   app.get("/cart/totals", async (req) => {
     const cart = await getCart(requireUser(req).id);
+    const { priced, shortfalls } = priceLines(cart.items.map((i) => ({ v: i.variant, qty: i.quantity, variantId: i.variantId })));
     const bySeller = new Map<string, { sellerId: string; name: string; subtotalCents: number; items: number }>();
-    for (const i of cart.items) {
-      const p = i.variant.product;
+    for (const l of priced) {
+      const p = l.v.product;
       const cur = bySeller.get(p.sellerId) ?? { sellerId: p.sellerId, name: p.seller.storefront?.name ?? p.seller.businessName, subtotalCents: 0, items: 0 };
-      cur.subtotalCents += i.variant.priceCents * i.quantity;
-      cur.items += i.quantity;
+      cur.subtotalCents += l.price * l.qty;
+      cur.items += l.qty;
       bySeller.set(p.sellerId, cur);
     }
+    // Per-line prices so the cart shows exactly what checkout charges, plus the next discount to reach.
+    const lines = priced.map((l) => ({ variantId: l.variantId, quantity: l.qty, baseUnitCents: l.v.priceCents, unitPriceCents: l.price, percentOff: l.percentOff, nextTier: l.nextTier }));
     const profiles = await prisma.sellerShippingProfile.findMany({ where: { sellerId: { in: [...bySeller.keys()] } } });
     const sellers = [...bySeller.values()].map((s) => {
       const p = profiles.find((x) => x.sellerId === s.sellerId) ?? null;
@@ -189,7 +225,7 @@ export async function commerceRoutes(app: FastifyInstance) {
       const freeShippingGapCents = p?.freeOverCents != null && shippingCents > 0 ? p.freeOverCents - s.subtotalCents : null;
       return { ...s, shippingCents, freeShippingGapCents, totalCents: s.subtotalCents + shippingCents };
     });
-    return { sellers, subtotalCents: sellers.reduce((n, s) => n + s.subtotalCents, 0), shippingCents: sellers.reduce((n, s) => n + s.shippingCents, 0), totalCents: sellers.reduce((n, s) => n + s.totalCents, 0) };
+    return { lines, minimums: shortfalls, sellers, subtotalCents: sellers.reduce((n, s) => n + s.subtotalCents, 0), shippingCents: sellers.reduce((n, s) => n + s.shippingCents, 0), totalCents: sellers.reduce((n, s) => n + s.totalCents, 0) };
   });
 
   app.post("/cart/items", async (req) => {
@@ -232,7 +268,7 @@ export async function commerceRoutes(app: FastifyInstance) {
   /** One-tap purchase from a livestream menu (skips the cart). */
   app.post("/buy-now", { config: { rateLimit: { max: 20, timeWindow: "1 minute" } } }, async (req) => {
     const u = requireUser(req);
-    const input = parse(CheckoutInput.extend({ variantId: z.string(), quantity: z.number().int().min(1).max(20) }), req.body);
+    const input = parse(CheckoutInput.extend({ variantId: z.string(), quantity: z.number().int().min(1).max(10000) }), req.body);
     if (input.streamId) {
       const v = await prisma.productVariant.findUnique({ where: { id: input.variantId } });
       const sp = v && (await prisma.streamProduct.findFirst({ where: { streamId: input.streamId, productId: v.productId, hidden: false } }));

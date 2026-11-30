@@ -100,6 +100,8 @@ export async function catalogRoutes(app: FastifyInstance) {
         tags: input.tags.map((t) => t.toLowerCase()),
         status: input.status,
         shippingWeightGrams: input.shippingWeightGrams,
+        minOrderQty: input.minOrderQty,
+        bulkTiers: input.bulkTiers,
         variants: { create: input.variants.map((v) => ({ ...v, options: v.options })) },
         media: { create: input.imageUrls.map((url, i) => ({ url, position: i })) },
       },
