@@ -308,6 +308,10 @@ model Product {
   shippingWeightGrams Int?
   /// When true the product is offered in the seller's live product menu automatically.
   liveMenuEnabled     Boolean          @default(true)
+  /// Wholesale: fewest units (across variants) a buyer can order in one checkout.
+  minOrderQty         Int              @default(1)
+  /// Wholesale: quantity tiers, [{ minQty, percentOff }]. See packages/shared/src/wholesale.ts.
+  bulkTiers           Json             @default("[]")
   sourceScanId        String?          @unique
   createdAt           DateTime         @default(now())
   updatedAt           DateTime         @updatedAt

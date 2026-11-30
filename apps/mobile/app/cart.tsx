@@ -5,6 +5,7 @@ import { Image, ScrollView, View } from "react-native";
 import { api, newKey } from "@/lib/api";
 import { useApi } from "@/lib/hooks";
 import { payWithStripe } from "@/lib/pay";
+import { QtyStepper } from "@/components/Wholesale";
 import { Btn, Empty, ErrorNote, Field, Loading, Money, Notice, T, s, useColors } from "@/components/ui";
 
 const blank = { name: "", line1: "", line2: "", city: "", region: "", postalCode: "", country: "US" };
@@ -54,6 +55,9 @@ export default function Cart() {
     );
   }
   const items = cart?.items ?? [];
+  const lineOf = (variantId: string) => totals.data?.lines?.find((l: any) => l.variantId === variantId);
+  const minimums: any[] = totals.data?.minimums ?? [];
+  const setQty = (variantId: string, quantity: number) => api("/cart/items", { body: { variantId, quantity } }).then(reload, setErr);
   const f = (k: keyof typeof blank, label: string) => <Field label={label} value={a[k]} onChangeText={(v) => setA({ ...a, [k]: v })} />;
 
   return (
@@ -67,10 +71,13 @@ export default function Cart() {
               <View style={{ width: 56, height: 56, borderRadius: 10, overflow: "hidden", backgroundColor: c.line }}>{i.variant.product.media[0] && <Image source={{ uri: i.variant.product.media[0].url }} style={{ width: 56, height: 56 }} />}</View>
               <View style={{ flex: 1 }}>
                 <T size={14} weight="600" lines={2}>{i.variant.product.title}</T>
-                <T size={12} color={c.muted}>{i.variant.name} · qty {i.quantity}{i.variant.quantity < i.quantity ? ` · only ${i.variant.quantity} left` : ""}</T>
+                <T size={12} color={c.muted}>{i.variant.name}{i.variant.quantity < i.quantity ? ` · only ${i.variant.quantity} left` : ""}</T>
+                {lineOf(i.variantId)?.percentOff > 0 && <T size={12} color={c.ok}>Bulk price {lineOf(i.variantId).percentOff}% off: {formatMoney(lineOf(i.variantId).unitPriceCents)} each</T>}
+                {lineOf(i.variantId)?.nextTier && <T size={12} color={c.brandLight}>Order {lineOf(i.variantId).nextTier.minQty}+ in total for {lineOf(i.variantId).nextTier.percentOff}% off</T>}
+                <QtyStepper value={i.quantity} onChange={(n) => setQty(i.variantId, n)} />
               </View>
               <View style={{ alignItems: "flex-end", gap: 4 }}>
-                <Money cents={i.variant.priceCents * i.quantity} />
+                <Money cents={(lineOf(i.variantId)?.unitPriceCents ?? i.variant.priceCents) * i.quantity} />
                 <Btn kind="ghost" title="Remove" onPress={() => api(`/cart/items/${i.variantId}`, { method: "DELETE" }).then(reload)} style={{ minHeight: 32, paddingHorizontal: 10 }} />
               </View>
             </View>
@@ -107,11 +114,12 @@ export default function Cart() {
           )}
           {caps.data && !caps.data.payments.provider && <Notice>Payments aren't connected on this server yet (needs STRIPE_SECRET_KEY).</Notice>}
           {caps.data?.payments.provider === "test" && <Notice>Test mode: checkout uses a test payment and no money moves.</Notice>}
+          {minimums.map((m) => <Notice key={m.productId}>“{m.title}” has a minimum order of {m.minOrderQty} units. You have {m.quantity}.</Notice>)}
           <ErrorNote error={err} />
           <Btn
             title="Place order"
             busy={busy}
-            disabled={!a.name || !a.line1 || !a.city || !a.region || !a.postalCode}
+            disabled={minimums.length > 0 || !a.name || !a.line1 || !a.city || !a.region || !a.postalCode}
             onPress={async () => {
               setBusy(true);
               setErr(null);
