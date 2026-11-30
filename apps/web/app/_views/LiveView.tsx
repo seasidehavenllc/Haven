@@ -86,6 +86,24 @@ export default function LiveViewer({ params }: { params: Promise<{ id: string }>
             {s.status === "SCHEDULED" ? (
               <div>
                 <div className="font-display text-2xl font-bold">Starts {s.scheduledFor ? new Date(s.scheduledFor).toLocaleString() : "soon"}</div>
+                {me && (
+                  <button
+                    className={`btn mt-3 ${s.followingHost || s.remindMe ? "bg-paper text-ink" : "bg-brand text-white"}`}
+                    disabled={s.followingHost}
+                    onClick={async () => {
+                      const next = !s.remindMe;
+                      setData({ ...s, remindMe: next });
+                      try {
+                        await api(`/streams/${s.id}/remind`, { method: next ? "POST" : "DELETE" });
+                      } catch (e) {
+                        setData({ ...s, remindMe: !next });
+                        setErr(e);
+                      }
+                    }}
+                  >
+                    {s.followingHost ? "You'll be reminded (following)" : s.remindMe ? "Reminder set · tap to cancel" : "Remind me"}
+                  </button>
+                )}
               </div>
             ) : s.status === "ENDED" ? (
               <div className="font-display text-2xl font-bold">This show has ended</div>

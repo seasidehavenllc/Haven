@@ -6,7 +6,7 @@ import { parse } from "../lib/validate";
 import { emailProvider, pushProvider } from "../notify";
 
 /** Types a user can mute. Transactional ones (orders, payments, moderation) can't be muted. */
-export const MUTABLE_TYPES = ["stream.live", "auction.outbid", "social.follow", "video.like", "video.comment", "marketing"] as const;
+export const MUTABLE_TYPES = ["stream.live", "stream.scheduled", "stream.reminder", "auction.outbid", "social.follow", "video.like", "video.comment", "marketing"] as const;
 
 export async function notificationRoutes(app: FastifyInstance) {
   app.get("/notifications", async (req) => {

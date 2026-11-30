@@ -11,6 +11,8 @@ type Prefs = { push: boolean; email: boolean; mutedTypes: string[]; mutableTypes
 
 const LABELS: Record<string, string> = {
   "stream.live": "A seller I follow goes live",
+  "stream.scheduled": "A seller I follow schedules a live show",
+  "stream.reminder": "A show I follow or asked to be reminded about is starting soon",
   "auction.outbid": "I've been outbid",
   "social.follow": "Someone follows me",
   "video.like": "Likes on my videos",

@@ -4,6 +4,7 @@ import { initRealtime } from "./realtime";
 import { closeDueAuctions } from "./modules/auctions";
 import { expireStaleCheckouts } from "./modules/commerce";
 import { renewSubscriptions } from "./modules/billing";
+import { sendStreamReminders } from "./modules/streams";
 
 const app = await buildApp();
 await app.ready();
@@ -19,4 +20,5 @@ const every = (ms: number, name: string, fn: () => Promise<unknown>) =>
   setInterval(() => fn().catch((e) => app.log.error({ err: e }, `job ${name} failed`)), ms).unref();
 every(1_000, "auctions.close", closeDueAuctions);
 every(60_000, "checkout.expire", expireStaleCheckouts);
+every(60_000, "streams.remind", sendStreamReminders);
 every(10 * 60_000, "subscriptions.renew", renewSubscriptions);
