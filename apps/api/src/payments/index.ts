@@ -138,3 +138,19 @@ export async function connectAccountStatus(accountId: string) {
   const a = await stripeGet(`accounts/${accountId}`);
   return { detailsSubmitted: !!a.details_submitted, payoutsEnabled: !!a.payouts_enabled };
 }
+
+/** Send a seller's earnings from the platform's Stripe balance to their connected account. */
+export async function transferToSeller(opts: { accountId: string; amountCents: number; currency: string; payoutId: string }) {
+  const t = await stripe(
+    "transfers",
+    { amount: String(opts.amountCents), currency: opts.currency.toLowerCase(), destination: opts.accountId, "metadata[payoutId]": opts.payoutId },
+    `payout-${opts.payoutId}`,
+  );
+  return t.id as string;
+}
+
+/** A one-time sign-in link to the seller's Stripe Express dashboard (bank account, payout schedule, tax forms). */
+export async function connectDashboardLink(accountId: string) {
+  const l = await stripe(`accounts/${accountId}/login_links`, {}, `login-${accountId}-${Date.now()}`);
+  return l.url as string;
+}
