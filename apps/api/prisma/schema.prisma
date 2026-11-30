@@ -368,18 +368,24 @@ model ProductMedia {
 }
 
 model Review {
-  id          String    @id @default(cuid())
-  productId   String
-  product     Product   @relation(fields: [productId], references: [id], onDelete: Cascade)
-  userId      String
-  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
-  orderItemId String    @unique // verified-purchase only
-  orderItem   OrderItem @relation(fields: [orderItemId], references: [id])
-  rating      Int
-  body        String
-  createdAt   DateTime  @default(now())
+  id              String    @id @default(cuid())
+  productId       String
+  product         Product   @relation(fields: [productId], references: [id], onDelete: Cascade)
+  userId          String
+  user            User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  orderItemId     String    @unique // verified-purchase only
+  orderItem       OrderItem @relation(fields: [orderItemId], references: [id])
+  rating          Int
+  body            String
+  /// The seller's public answer, one per review.
+  sellerReply     String?
+  sellerRepliedAt DateTime?
+  /// Set by moderators after a report. Hidden reviews leave every count and list.
+  hidden          Boolean   @default(false)
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @default(now()) @updatedAt
 
-  @@index([productId])
+  @@index([productId, hidden, createdAt])
 }
 
 model WishlistItem {
@@ -728,21 +734,21 @@ model StreamMute {
 }
 
 model StreamChatMessage {
-  id        String     @id @default(cuid())
+  id        String              @id @default(cuid())
   streamId  String
-  stream    Livestream @relation(fields: [streamId], references: [id], onDelete: Cascade)
+  stream    Livestream          @relation(fields: [streamId], references: [id], onDelete: Cascade)
   userId    String?
-  user      User?      @relation(fields: [userId], references: [id])
+  user      User?               @relation(fields: [userId], references: [id])
   body      String
-  isAi      Boolean    @default(false) // always disclosed in UI
+  isAi      Boolean             @default(false) // always disclosed in UI
   /// Spoken version of an AI message (text to speech), played to viewers who have sound on.
   audioUrl  String?
-  hidden    Boolean    @default(false)
+  hidden    Boolean             @default(false)
   /// The message this one answers ("Replying to …"), from the same show.
   replyToId String?
   replyTo   StreamChatMessage?  @relation("chatReplies", fields: [replyToId], references: [id], onDelete: SetNull)
   replies   StreamChatMessage[] @relation("chatReplies")
-  createdAt DateTime   @default(now())
+  createdAt DateTime            @default(now())
 
   @@index([streamId, createdAt])
 }

@@ -1,7 +1,7 @@
 import { ActionSheetIOS, Alert, Platform } from "react-native";
 import { api } from "./api";
 
-export type ReportTarget = "video" | "comment" | "stream" | "chat" | "user" | "product";
+export type ReportTarget = "video" | "comment" | "stream" | "chat" | "user" | "product" | "review";
 
 const REASONS = ["Spam or scam", "Harassment or hate", "Nudity or sexual content", "Violence or dangerous acts", "Something else"];
 

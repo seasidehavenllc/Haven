@@ -5,6 +5,7 @@ import { Pressable, ScrollView, View } from "react-native";
 import { api, logout } from "@/lib/api";
 import { GoLive } from "@/components/GoLive";
 import { useApi, useMe } from "@/lib/hooks";
+import { ReviewForm } from "@/components/Reviews";
 import { Avatar, Btn, Chip, Empty, ErrorNote, Icon, Loading, Money, Row, T, s, useColors } from "@/components/ui";
 
 const SITE = "https://sales.seasidehavenllc.com";
@@ -79,7 +80,12 @@ function Profile() {
               <Chip label={o.status.replace(/_/g, " ").toLowerCase()} color={c.line} text={c.ink} />
             </View>
           </View>
-          {o.items.map((i: any) => <T key={i.id} size={13} color={c.muted}>{i.quantity} × {i.titleSnapshot}</T>)}
+          {o.items.map((i: any) => (
+            <View key={i.id} style={{ gap: 6 }}>
+              <T size={13} color={c.muted} onPress={i.variant?.productId ? () => router.push(`/p/${i.variant.productId}`) : undefined}>{i.quantity} × {i.titleSnapshot}</T>
+              {["SHIPPED", "DELIVERED"].includes(o.status) && !i.review?.hidden && <ReviewForm itemId={i.id} existing={i.review} onSaved={orders.reload} />}
+            </View>
+          ))}
           {o.shipments?.map((sh: any) => (
             <View key={sh.id} style={{ gap: 2 }}>
               <T size={12} weight="600">{sh.status.replace(/_/g, " ").toLowerCase()}{sh.carrier ? ` · ${sh.carrier}` : ""}{sh.trackingNumber ? ` ${sh.trackingNumber}` : ""}</T>

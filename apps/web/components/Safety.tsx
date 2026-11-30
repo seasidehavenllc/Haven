@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { api } from "@/lib/api";
 
-export type ReportTarget = "video" | "comment" | "stream" | "chat" | "user" | "product";
+export type ReportTarget = "video" | "comment" | "stream" | "chat" | "user" | "product" | "review";
 const REASONS = ["Spam or scam", "Harassment or hate", "Nudity or sexual content", "Violence or dangerous acts", "Something else"];
 
 /** Tell every page to reload who's signed in, so block lists apply everywhere at once. */

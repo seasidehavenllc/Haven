@@ -6,6 +6,7 @@ import { api } from "@/lib/api";
 import { useApi, useMe, useRealtime } from "@/lib/hooks";
 import { SafetyMenu } from "@/components/Safety";
 import { ErrorNote, Loading, Money, ProductCard } from "@/components/ui";
+import { RatingBadge, ReviewList } from "@/components/Reviews";
 
 export default function ProductPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
@@ -27,7 +28,6 @@ export default function ProductPage({ params }: { params: Promise<{ id: string }
   if (error || !data) return <ErrorNote error={error} />;
   const p = data.product;
   const v = p.variants.find((x: any) => x.id === variantId) ?? p.variants.find((x: any) => x.quantity > 0) ?? p.variants[0];
-  const avg = p.reviews.length ? p.reviews.reduce((s: number, r: any) => s + r.rating, 0) / p.reviews.length : null;
 
   async function addToCart() {
     setErr(null);
@@ -69,7 +69,14 @@ export default function ProductPage({ params }: { params: Promise<{ id: string }
             <div className="mt-1 text-sm text-muted">
               {p.brand && <>{p.brand} · </>}
               {p.condition.replace("_", " ").toLowerCase()}
-              {avg != null && <> · ★ {avg.toFixed(1)} ({p.reviews.length})</>}
+              {data.rating?.count > 0 && (
+                <>
+                  {" · "}
+                  <a href="#reviews">
+                    <RatingBadge r={data.rating} />
+                  </a>
+                </>
+              )}
             </div>
           </div>
           <div className="font-display text-3xl font-bold">
@@ -114,20 +121,9 @@ export default function ProductPage({ params }: { params: Promise<{ id: string }
           )}
         </div>
       </div>
-      <section>
+      <section id="reviews">
         <h2 className="mb-3 font-display text-xl font-semibold">Verified reviews</h2>
-        {p.reviews.length ? (
-          <div className="space-y-3">
-            {p.reviews.map((r: any) => (
-              <div key={r.id} className="panel p-4 text-sm">
-                <div className="font-semibold">{"★".repeat(r.rating)} <span className="font-normal text-muted">by {r.user.displayName}</span></div>
-                <p className="mt-1">{r.body}</p>
-              </div>
-            ))}
-          </div>
-        ) : (
-          <p className="text-sm text-muted">No reviews yet. Only buyers who purchased this item can review it.</p>
-        )}
+        <ReviewList path={`/products/${p.id}/reviews`} sellerId={p.sellerId} empty="No reviews yet. Only buyers who purchased this item can review it." />
       </section>
       {!!data.related.length && (
         <section>

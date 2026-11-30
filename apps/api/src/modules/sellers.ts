@@ -7,6 +7,7 @@ import { conflict, forbidden, notFound } from "../lib/errors";
 import { parse } from "../lib/validate";
 import { audit } from "../lib/audit";
 import { notify } from "../notify";
+import { ratingSummary } from "./reviews";
 
 /** Units sold count orders that were paid for and not cancelled or refunded. Test orders don't count. */
 const SOLD = ["PAID", "FULFILLING", "SHIPPED", "DELIVERED"] as const;
@@ -17,7 +18,7 @@ async function shopSummary(sellerId: string) {
     prisma.product.count({ where: { sellerId, status: "ACTIVE" } }),
     prisma.orderItem.aggregate({ where: { order: { sellerId, isTest: false, status: { in: [...SOLD] } } }, _sum: { quantity: true } }),
     prisma.order.count({ where: { sellerId, isTest: false, status: { in: [...SOLD] } } }),
-    prisma.review.aggregate({ where: { product: { sellerId } }, _avg: { rating: true }, _count: true }),
+    ratingSummary({ product: { sellerId } }),
     prisma.livestream.findMany({
       where: { sellerId, status: { in: ["LIVE", "PAUSED", "SCHEDULED"] } },
       orderBy: [{ status: "asc" }, { scheduledFor: "asc" }],
@@ -33,7 +34,7 @@ async function shopSummary(sellerId: string) {
   ]);
   const show = (s: (typeof shows)[number]) => ({ id: s.id, title: s.title, status: s.status, scheduledFor: s.scheduledFor, coverUrl: s.products[0]?.product.media[0]?.url ?? null });
   return {
-    stats: { products, unitsSold: sold._sum.quantity ?? 0, orders, rating: rating._avg.rating, reviewCount: rating._count },
+    stats: { products, unitsSold: sold._sum.quantity ?? 0, orders, rating: rating.average, reviewCount: rating.count, ratingBreakdown: rating.breakdown },
     liveNow: shows.filter((s) => s.status === "LIVE" || s.status === "PAUSED").map(show)[0] ?? null,
     upcoming: shows.filter((s) => s.status === "SCHEDULED").map(show),
   };
@@ -79,7 +80,7 @@ export async function sellerRoutes(app: FastifyInstance) {
       }),
       prisma.livestream.findMany({ where: { sellerId: sf.sellerId, status: { in: ["LIVE", "SCHEDULED"] } }, orderBy: { scheduledFor: "asc" }, take: 10 }),
       prisma.follow.count({ where: { followeeId: sf.seller.userId } }),
-      prisma.review.aggregate({ where: { product: { sellerId: sf.sellerId } }, _avg: { rating: true }, _count: true }),
+      ratingSummary({ product: { sellerId: sf.sellerId } }),
     ]);
     return {
       storefront: { ...sf, seller: undefined },
@@ -87,7 +88,7 @@ export async function sellerRoutes(app: FastifyInstance) {
       products,
       streams,
       followers,
-      reviews: { average: rating._avg.rating, count: rating._count },
+      reviews: rating,
     };
   });
 
@@ -127,7 +128,7 @@ export async function sellerRoutes(app: FastifyInstance) {
     return {
       ...rest,
       // Only approved sellers show a shop on their profile.
-      seller: seller?.status === "APPROVED" ? { businessName: seller.businessName, since: seller.createdAt, storefront: seller.storefront, ...shop } : null,
+      seller: seller?.status === "APPROVED" ? { id: seller.id, businessName: seller.businessName, since: seller.createdAt, storefront: seller.storefront, ...shop } : null,
       followerCount: _count.followers,
       followingCount: _count.following,
       videoCount,

@@ -7,6 +7,7 @@ import { requireSeller, requireUser } from "../lib/auth";
 import { badRequest, notFound } from "../lib/errors";
 import { parse } from "../lib/validate";
 import { emit } from "../realtime";
+import { ratingSummary } from "./reviews";
 import { storeUpload } from "../storage";
 
 export const productInclude = {
@@ -68,14 +69,15 @@ export async function catalogRoutes(app: FastifyInstance) {
 
   app.get("/products/:id", async (req) => {
     const { id } = req.params as { id: string };
-    const p = await prisma.product.findUnique({ where: { id }, include: { ...productInclude, reviews: { include: { user: { select: { handle: true, displayName: true } } }, orderBy: { createdAt: "desc" }, take: 20 } } });
+    const p = await prisma.product.findUnique({ where: { id }, include: { ...productInclude, reviews: { where: { hidden: false }, include: { user: { select: { handle: true, displayName: true, avatarUrl: true } } }, orderBy: { createdAt: "desc" }, take: 20 } } });
     if (!p || p.status === "REMOVED") throw notFound("Product");
     if (p.status !== "ACTIVE" && req.user?.sellerId !== p.sellerId) throw notFound("Product");
-    const [related, live] = await Promise.all([
+    const [related, live, rating] = await Promise.all([
       prisma.product.findMany({ where: { status: "ACTIVE", id: { not: p.id }, OR: [{ categoryId: p.categoryId ?? undefined }, { sellerId: p.sellerId }] }, include: productInclude, take: 8 }),
       prisma.streamProduct.findFirst({ where: { productId: p.id, hidden: false, stream: { status: "LIVE" } }, include: { stream: { select: { id: true, title: true, mode: true } } } }),
+      ratingSummary({ productId: p.id }),
     ]);
-    return { product: p, related, liveNow: live?.stream ?? null };
+    return { product: p, related, liveNow: live?.stream ?? null, rating };
   });
 
   // ── Seller catalog management ──

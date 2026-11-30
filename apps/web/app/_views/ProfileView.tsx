@@ -7,6 +7,7 @@ import { useApi, useMe } from "@/lib/hooks";
 import { SafetyMenu, unblockUser } from "@/components/Safety";
 import { Empty, ErrorNote, Loading } from "@/components/ui";
 import { VideoTile, type Video } from "@/components/VideoCard";
+import { ReviewList } from "@/components/Reviews";
 
 const compact = (n: number) => (n >= 1_000_000 ? `${(n / 1_000_000).toFixed(1)}M` : n >= 1000 ? `${(n / 1000).toFixed(1)}K` : String(n));
 
@@ -55,6 +56,11 @@ export default function Profile({ params }: { params: Promise<{ handle: string }
             <span>
               <b>{compact(p.videoCount)}</b> <span className="text-muted">{p.videoCount === 1 ? "video" : "videos"}</span>
             </span>
+            {p.seller?.stats?.reviewCount > 0 && (
+              <a href="#reviews">
+                <b>★ {Number(p.seller.stats.rating).toFixed(1)}</b> <span className="text-muted">({compact(p.seller.stats.reviewCount)} {p.seller.stats.reviewCount === 1 ? "review" : "reviews"})</span>
+              </a>
+            )}
           </div>
         </div>
         <div className="flex gap-2">
@@ -86,6 +92,12 @@ export default function Profile({ params }: { params: Promise<{ handle: string }
         <div className="grid grid-cols-3 gap-2 md:grid-cols-5">
           {videos.data.map((v) => <VideoTile key={v.id} v={v} />)}
         </div>
+      )}
+      {p.seller && !p.blocked && (
+        <section id="reviews">
+          <h2 className="mb-3 font-display text-xl font-semibold">Shop reviews</h2>
+          <ReviewList path={`/users/${p.handle}/reviews`} sellerId={p.seller.id} showProduct empty="No reviews yet. Buyers can rate this shop after their order ships." />
+        </section>
       )}
     </div>
   );
