@@ -146,6 +146,18 @@ export function LiveShow({ id, standalone, others = [], onJump }: { id: string; 
     }
   }
 
+  async function toggleRemind() {
+    const next = !st.remindMe;
+    setData((d: any) => d && { ...d, remindMe: next });
+    try {
+      await api(`/streams/${st.id}/remind`, { method: next ? "POST" : "DELETE" });
+      if (next) say("We'll remind you 15 minutes before the show starts.");
+    } catch (e) {
+      setData((d: any) => d && { ...d, remindMe: !next });
+      say(friendlyError(e));
+    }
+  }
+
   async function share() {
     const url = `${SITE}/live/${st.id}`;
     try {
@@ -233,6 +245,12 @@ export function LiveShow({ id, standalone, others = [], onJump }: { id: string; 
                     ? "The host paused the show. It'll be back shortly."
                     : "Live video isn't connected on this server yet. Chat, the menu and buying still work."}
             </T>
+            {st.status === "SCHEDULED" && (
+              <Pressable onPress={st.followingHost ? undefined : toggleRemind} disabled={st.followingHost} accessibilityRole="button" style={{ flexDirection: "row", alignItems: "center", gap: 6, borderRadius: 999, paddingHorizontal: 16, paddingVertical: 9, backgroundColor: st.followingHost || st.remindMe ? "rgba(255,255,255,0.18)" : c.brand }}>
+                <Icon name={st.followingHost || st.remindMe ? "notifications" : "notifications-outline"} size={16} color="#fff" />
+                <T size={14} weight="700" color="#fff">{st.followingHost ? "You'll be reminded (following)" : st.remindMe ? "Reminder set" : "Remind me"}</T>
+              </Pressable>
+            )}
           </View>
         )}
       </Pressable>

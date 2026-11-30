@@ -101,6 +101,47 @@ Be brief: 1–4 short lines the host can glance at while live.`;
 const PUBLIC_AI_SYSTEM = `You are an AI shopping assistant answering a viewer's question in a livestream chat. You are clearly labeled as AI; never claim to be human.
 Use ONLY the provided facts. If unsure, say the host will follow up. Never promise discounts, refunds, shipping times or stock beyond the facts. One or two sentences.`;
 
+/** How long before a scheduled show the "starting soon" reminder goes out. */
+export const REMINDER_LEAD_MS = 15 * 60_000;
+
+const showTime = (d: Date) => d.toLocaleString("en-US", { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: "America/New_York", timeZoneName: "short" });
+
+/** Everyone who should hear about a show: the host's followers plus anyone who tapped "Remind me". Never the host. */
+async function showAudience(streamId: string, sellerId: string) {
+  const [followers, reminders, host] = await Promise.all([
+    prisma.follow.findMany({ where: { followee: { seller: { id: sellerId } } }, select: { followerId: true } }),
+    prisma.streamReminder.findMany({ where: { streamId }, select: { userId: true } }),
+    prisma.sellerAccount.findUnique({ where: { id: sellerId }, select: { userId: true } }),
+  ]);
+  const ids = new Set([...followers.map((f) => f.followerId), ...reminders.map((r) => r.userId)]);
+  if (host) ids.delete(host.userId);
+  return [...ids];
+}
+
+/**
+ * Background job: send the "starting soon" reminder for shows due within REMINDER_LEAD_MS.
+ * Each show is claimed with a conditional update first, so overlapping runs never double-send.
+ * Shows more than an hour overdue are skipped (the seller probably isn't coming).
+ */
+export async function sendStreamReminders(now = new Date()) {
+  const due = await prisma.livestream.findMany({
+    where: { status: "SCHEDULED", reminderSentAt: null, scheduledFor: { lte: new Date(now.getTime() + REMINDER_LEAD_MS), gte: new Date(now.getTime() - 60 * 60_000) }, seller: { status: "APPROVED" } },
+    select: { id: true, title: true, sellerId: true, scheduledFor: true, seller: { select: { businessName: true } } },
+    take: 100,
+  });
+  let sent = 0;
+  for (const s of due) {
+    const claimed = await prisma.livestream.updateMany({ where: { id: s.id, reminderSentAt: null, status: "SCHEDULED" }, data: { reminderSentAt: now } });
+    if (!claimed.count) continue;
+    const mins = Math.max(1, Math.round((s.scheduledFor!.getTime() - now.getTime()) / 60_000));
+    const title = s.scheduledFor! > now ? `${s.seller.businessName} goes live in ${mins} min` : `${s.seller.businessName} is about to go live`;
+    const users = await showAudience(s.id, s.sellerId);
+    await notify(users.map((userId) => ({ userId, type: "stream.reminder", title, body: s.title, link: `/live/${s.id}`, data: { streamId: s.id } })));
+    sent++;
+  }
+  return sent;
+}
+
 export async function streamRoutes(app: FastifyInstance) {
   app.post("/seller/streams", async (req) => {
     const { seller } = await requireSeller(req);
@@ -124,7 +165,31 @@ export async function streamRoutes(app: FastifyInstance) {
       },
       include: menuInclude,
     });
+    // Tell followers about a show scheduled for later. If it starts within the reminder window,
+    // this announcement doubles as the reminder so nobody gets two pings minutes apart.
+    const when = stream.scheduledFor;
+    if (when && when.getTime() > Date.now()) {
+      if (when.getTime() - Date.now() <= REMINDER_LEAD_MS) await prisma.livestream.update({ where: { id: stream.id }, data: { reminderSentAt: new Date() } });
+      const users = await showAudience(stream.id, seller.id);
+      await notify(users.map((userId) => ({ userId, type: "stream.scheduled", title: `${seller.businessName} scheduled a live show`, body: `${stream.title} · ${showTime(when)}`, link: `/live/${stream.id}`, data: { streamId: stream.id, scheduledFor: when.toISOString() } })));
+    }
     return stream;
+  });
+
+  /** "Remind me" on an upcoming show, for viewers who don't follow the host (followers are reminded anyway). */
+  app.post("/streams/:id/remind", async (req) => {
+    const u = requireUser(req);
+    const s = await prisma.livestream.findUnique({ where: { id: (req.params as any).id }, select: { id: true, status: true } });
+    if (!s) throw notFound("Stream");
+    if (s.status !== "SCHEDULED") throw conflict("This show isn't upcoming");
+    await prisma.streamReminder.upsert({ where: { userId_streamId: { userId: u.id, streamId: s.id } }, create: { userId: u.id, streamId: s.id }, update: {} });
+    return { remindMe: true };
+  });
+
+  app.delete("/streams/:id/remind", async (req) => {
+    const u = requireUser(req);
+    await prisma.streamReminder.deleteMany({ where: { userId: u.id, streamId: (req.params as any).id } });
+    return { remindMe: false };
   });
 
   app.get("/seller/streams", async (req) => {
@@ -162,6 +227,7 @@ export async function streamRoutes(app: FastifyInstance) {
     if (!s) throw notFound("Stream");
     const isOwner = req.user?.sellerId === s.sellerId;
     const followingHost = req.user ? !!(await prisma.follow.findUnique({ where: { followerId_followeeId: { followerId: req.user.id, followeeId: s.seller.userId } } })) : false;
+    const remindMe = req.user ? !!(await prisma.streamReminder.findUnique({ where: { userId_streamId: { userId: req.user.id, streamId: s.id } } })) : false;
     const pinnedMessage = s.pinnedMessageId
       ? await prisma.streamChatMessage.findFirst({ where: { id: s.pinnedMessageId, hidden: false }, include: { user: { select: { handle: true, displayName: true } } } })
       : null;
@@ -176,6 +242,7 @@ export async function streamRoutes(app: FastifyInstance) {
       chat: s.chat.reverse().map((m) => cleanReply(m, hidden)),
       pinnedMessage,
       followingHost,
+      remindMe,
       /** The host sees everyone they muted in this show; a viewer only learns whether they are muted. */
       ...(isOwner ? { mutedUserIds: mutes.map((m) => m.userId) } : { youAreMuted: mutes.length > 0 }),
       viewers: viewerCount(s.id),
@@ -202,8 +269,8 @@ export async function streamRoutes(app: FastifyInstance) {
       });
       emit(`stream:${s.id}`, "stream:status", { streamId: s.id, status: next });
       if (action === "start") {
-        const followers = await prisma.follow.findMany({ where: { followee: { seller: { id: seller.id } } }, select: { followerId: true } });
-        await notify(followers.map((f) => ({ userId: f.followerId, type: "stream.live", title: `${seller.businessName} is live`, body: s.title, link: `/live/${s.id}`, data: { streamId: s.id } })));
+        const users = await showAudience(s.id, seller.id);
+        await notify(users.map((userId) => ({ userId, type: "stream.live", title: `${seller.businessName} is live`, body: s.title, link: `/live/${s.id}`, data: { streamId: s.id } })));
       }
       return { ...updated, video: { configured: videoProvider.configured() } };
     });
