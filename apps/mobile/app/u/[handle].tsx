@@ -9,6 +9,7 @@ import { manageListing } from "@/lib/listing";
 import { SITE } from "@/components/LiveShow";
 import { Avatar, Empty, ErrorNote, Icon, Loading, T, minPrice, stock, useColors } from "@/components/ui";
 import { ReviewSection } from "@/components/Reviews";
+import { AutoCarousel } from "@/components/AutoCarousel";
 
 const compact = (n: number) => (n >= 1_000_000 ? `${(n / 1_000_000).toFixed(1)}M` : n >= 10_000 ? `${Math.round(n / 1000)}K` : n >= 1000 ? `${(n / 1000).toFixed(1)}K` : String(n));
 const when = (d: string) => new Date(d).toLocaleString([], { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
@@ -211,19 +212,19 @@ export default function Profile() {
 
       {/* Shop numbers. Only real counts. */}
       {seller && (
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingHorizontal: 16 }} style={{ marginHorizontal: -16 }}>
-          <Stat icon="cube" value={compact(seller.stats.unitsSold)} label="Units sold" color={c.brandLight} />
-          <Stat icon="star" value={seller.stats.rating != null ? seller.stats.rating.toFixed(1) : "New"} label={seller.stats.reviewCount ? `${seller.stats.reviewCount} reviews` : "No reviews yet"} color={c.warn} />
-          <Stat icon="pricetags" value={compact(seller.stats.products)} label="Products" color={c.ai} />
-          <Stat icon="people" value={compact(p.followerCount)} label="Followers" color={c.live} />
-          <Stat icon="receipt" value={compact(seller.stats.orders)} label="Orders" color={c.ok} />
-        </ScrollView>
+        <AutoCarousel itemWidth={104}>
+          <Stat icon="cube" value={compact(seller.stats.unitsSold)} label="Units sold" color={c.brandLight} onPress={() => setTab("shop")} />
+          <Stat icon="star" value={seller.stats.rating != null ? seller.stats.rating.toFixed(1) : "New"} label={seller.stats.reviewCount ? `${seller.stats.reviewCount} reviews` : "No reviews yet"} color={c.warn} onPress={() => setTab("reviews")} />
+          <Stat icon="pricetags" value={compact(seller.stats.products)} label="Products" color={c.ai} onPress={() => setTab("shop")} />
+          <Stat icon="people" value={compact(p.followerCount)} label="Followers" color={c.live} onPress={() => router.push(`/follows/${p.handle}?tab=followers`)} />
+          <Stat icon="receipt" value={compact(seller.stats.orders)} label="Orders" color={c.ok} onPress={() => (p.isMe ? router.push("/earnings") : setTab("shop"))} />
+        </AutoCarousel>
       )}
 
       {seller?.upcoming?.length > 0 && (
         <View style={{ gap: 8 }}>
           <T size={17} weight="800">Upcoming shows</T>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10 }}>
+          <AutoCarousel itemWidth={150} gap={10} interval={3200}>
             {seller.upcoming.map((s: any) => (
               <Pressable key={s.id} onPress={() => router.push(`/live/${s.id}`)} style={{ width: 150, borderRadius: 14, overflow: "hidden", backgroundColor: c.card, borderWidth: 1, borderColor: c.line }}>
                 <View style={{ height: 96, backgroundColor: c.line, alignItems: "center", justifyContent: "center" }}>
@@ -235,7 +236,7 @@ export default function Profile() {
                 </View>
               </Pressable>
             ))}
-          </ScrollView>
+          </AutoCarousel>
           {!p.isMe && !p.followedByMe && <T size={12} color={c.muted}>Follow to get a notification when the show starts.</T>}
         </View>
       )}
@@ -495,15 +496,15 @@ function Pill({ icon, label, onPress, tone = "quiet", grow, accessibilityLabel }
   );
 }
 
-function Stat({ icon, value, label, color }: { icon: any; value: string; label: string; color: string }) {
+function Stat({ icon, value, label, color, onPress }: { icon: any; value: string; label: string; color: string; onPress: () => void }) {
   const c = useColors();
   return (
-    <View style={{ width: 104, borderRadius: 16, backgroundColor: c.card, borderWidth: 1, borderColor: c.line, padding: 10, gap: 4 }}>
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={`${value} ${label}`} style={({ pressed }) => ({ width: 104, borderRadius: 16, backgroundColor: c.card, borderWidth: 1, borderColor: pressed ? color : c.line, padding: 10, gap: 4, opacity: pressed ? 0.8 : 1 })}>
       <View style={{ width: 28, height: 28, borderRadius: 14, backgroundColor: color + "26", alignItems: "center", justifyContent: "center" }}>
         <Icon name={icon} size={15} color={color} />
       </View>
       <T size={18} weight="800">{value}</T>
       <T size={11} color={c.muted} lines={1}>{label}</T>
-    </View>
+    </Pressable>
   );
 }
