@@ -42,7 +42,7 @@ export function Nav() {
             router.push(`/search?q=${encodeURIComponent(q)}`);
           }}
         >
-          <input className="input rounded-full" placeholder="Search products" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search" />
+          <input className="input rounded-full" placeholder="Search products, people, shops" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search" />
         </form>
         <div className="flex items-center gap-2 text-sm">
           {me ? (

@@ -38,6 +38,9 @@ export default function Shop() {
                 style={{ flex: 1, color: c.ink, fontSize: 16, paddingVertical: 10 }}
               />
             </View>
+            <Pressable onPress={() => router.push("/search")} accessibilityLabel="Search people and sellers" style={{ width: 46, height: 46, borderRadius: 14, borderWidth: 1, borderColor: c.line, backgroundColor: c.card, alignItems: "center", justifyContent: "center" }}>
+              <Icon name="people-outline" size={22} color={c.ink} />
+            </Pressable>
             <Pressable onPress={() => router.push("/cart")} accessibilityLabel="Cart" style={{ width: 46, height: 46, borderRadius: 14, borderWidth: 1, borderColor: c.line, backgroundColor: c.card, alignItems: "center", justifyContent: "center" }}>
               <Icon name="bag-handle-outline" size={22} color={c.ink} />
             </Pressable>
