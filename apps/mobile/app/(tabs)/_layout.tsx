@@ -34,10 +34,12 @@ export default function TabsLayout() {
         headerRight: () => <Bell />,
       }}
     >
-      <Tabs.Screen name="index" options={{ title: "Shop", headerTitle: () => <BrandTitle />, tabBarIcon: icon("storefront") }} />
-      <Tabs.Screen name="videos" options={{ title: "Videos", headerShown: false, tabBarIcon: icon("play-circle") }} />
+      <Tabs.Screen name="index" options={{ title: "Home", headerShown: false, tabBarIcon: icon("home") }} />
+      <Tabs.Screen name="shop" options={{ title: "Shop", headerTitle: () => <BrandTitle />, tabBarIcon: icon("storefront") }} />
       <Tabs.Screen name="live" options={{ title: "Live", headerShown: false, tabBarIcon: icon("radio"), tabBarStyle: { backgroundColor: "#000", borderTopColor: "#000" } }} />
-      <Tabs.Screen name="sell" options={{ title: "Sell", tabBarIcon: icon("add-circle") }} />
+      <Tabs.Screen name="videos" options={{ title: "Videos", headerShown: false, tabBarIcon: icon("play-circle") }} />
+      {/* Sell & go live opens from the + button on Home, the side menu and your profile. */}
+      <Tabs.Screen name="sell" options={{ title: "Sell", href: null }} />
       <Tabs.Screen
         name="account"
         options={{

@@ -78,6 +78,8 @@ model User {
   blockedBy              UserBlock[]             @relation("blocked")
   sellerApplication      SellerApplication?      @relation("applicant")
   reviewedApplications   SellerApplication[]     @relation("reviewer")
+  posts                  Post[]
+  postLikes              PostLike[]
 }
 
 /// A person blocked another. Neither sees the other's videos, comments or chat, and they can't interact.
@@ -324,6 +326,7 @@ model Product {
   auctions       Auction[]
   wishlistedBy   WishlistItem[]
   videoTags      VideoProduct[]
+  posts          Post[]
   sourceScan     ProductScan?     @relation(fields: [sourceScanId], references: [id])
 
   @@index([sellerId, status])
@@ -706,12 +709,13 @@ model Livestream {
   likeCount       Int           @default(0)
   createdAt       DateTime      @default(now())
 
-  products StreamProduct[]
-  chat     StreamChatMessage[]
-  auctions Auction[]
-  aiEvents AiTranscriptEntry[]
-  mutes    StreamMute[]
+  products  StreamProduct[]
+  chat      StreamChatMessage[]
+  auctions  Auction[]
+  aiEvents  AiTranscriptEntry[]
+  mutes     StreamMute[]
   reminders StreamReminder[]
+  posts     Post[]
 
   @@index([status, scheduledFor])
   @@index([sellerId])
@@ -1274,4 +1278,51 @@ model VideoView {
   createdAt DateTime @default(now())
 
   @@id([videoId, viewerKey, day])
+}
+
+// ───────────────────────── Posts (the social feed) ─────────────────────────
+
+/// A short post on the home feed: text, an optional photo, and optionally a product or live show to shop.
+/// A reply points at its parent with replyToId. A repost points at the original with repostOfId and has no body.
+model Post {
+  id          String      @id @default(cuid())
+  authorId    String
+  author      User        @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  body        String      @default("")
+  imageUrl    String?
+  productId   String?
+  product     Product?    @relation(fields: [productId], references: [id], onDelete: SetNull)
+  streamId    String?
+  stream      Livestream? @relation(fields: [streamId], references: [id], onDelete: SetNull)
+  replyToId   String?
+  replyTo     Post?       @relation("replies", fields: [replyToId], references: [id], onDelete: SetNull)
+  replies     Post[]      @relation("replies")
+  repostOfId  String?
+  repostOf    Post?       @relation("reposts", fields: [repostOfId], references: [id], onDelete: Cascade)
+  reposts     Post[]      @relation("reposts")
+  /// Deleted by its author or removed by staff. Kept so reply threads stay in order.
+  hidden      Boolean     @default(false)
+  /// Denormalized counters, only ever changed together with the rows they count.
+  likeCount   Int         @default(0)
+  replyCount  Int         @default(0)
+  repostCount Int         @default(0)
+  createdAt   DateTime    @default(now())
+
+  likes PostLike[]
+
+  @@unique([authorId, repostOfId])
+  @@index([authorId, createdAt])
+  @@index([replyToId, createdAt])
+  @@index([createdAt])
+}
+
+model PostLike {
+  postId    String
+  post      Post     @relation(fields: [postId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@id([postId, userId])
+  @@index([userId, createdAt])
 }
