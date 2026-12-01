@@ -1,4 +1,5 @@
 import { notificationRoutes } from "./modules/notifications";
+import { messageRoutes } from "./modules/messages";
 import Fastify, { type FastifyError } from "fastify";
 import cors from "@fastify/cors";
 import multipart from "@fastify/multipart";
@@ -92,6 +93,7 @@ export async function buildApp() {
   }));
 
   await app.register(notificationRoutes);
+  await app.register(messageRoutes);
   await app.register(shippingRoutes);
   await app.register(videoRoutes);
   await app.register(aiVoiceRoutes);

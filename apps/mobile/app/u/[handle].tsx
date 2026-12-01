@@ -82,6 +82,20 @@ export default function Profile() {
     }
   }
 
+  /** The "Following" button: like TikTok, it opens unfollow, block and report. */
+  async function followingMenu() {
+    if (!me) return;
+    const i = await choose(`@${p.handle}`, ["Unfollow", `Block @${p.handle}`, `Report @${p.handle}`], 1);
+    if (i === 0) await toggleFollow();
+    if (i === 1 && (await block(p.handle))) await Promise.all([reloadMe(), profile.reload(), videos.reload()]);
+    if (i === 2) await report("user", p.id, `@${p.handle}`);
+  }
+
+  function message() {
+    if (!me) return router.push("/login");
+    router.push(`/messages/${p.handle}`);
+  }
+
   async function more() {
     if (!me || p.isMe) return;
     const i = await choose(`@${p.handle}`, [`Report @${p.handle}`, p.blockedByMe ? `Unblock @${p.handle}` : `Block @${p.handle}`], 1);
@@ -188,12 +202,27 @@ export default function Profile() {
           <>
             <Pill icon="create-outline" label="Edit profile" onPress={() => router.push("/profile/edit")} tone="brand" grow />
             <Pill icon="settings-outline" label="" onPress={() => router.push("/account")} accessibilityLabel="Settings" />
+            <Pill icon="chatbubbles-outline" label="" onPress={() => router.push("/messages")} accessibilityLabel="Messages" />
+            <Pill icon="share-outline" label="Share" onPress={share} grow />
+          </>
+        ) : p.blocked ? (
+          <>
+            <Pill icon="share-outline" label="Share" onPress={share} grow />
+            {me && <Pill icon="ellipsis-horizontal" label="" onPress={more} accessibilityLabel="More: report or block" />}
+          </>
+        ) : p.followedByMe ? (
+          <>
+            <Pill icon="chatbubble-ellipses-outline" label="Message" onPress={message} tone="brand" grow />
+            <Pill icon="person-outline" label="Following" chevron onPress={followingMenu} accessibilityLabel="Following. Unfollow, block or report" />
+            <Pill icon="share-outline" label="" onPress={share} accessibilityLabel="Share" />
           </>
         ) : (
-          !p.blocked && <Pill icon={p.followedByMe ? "checkmark" : "add"} label={p.followedByMe ? "Following" : "Follow"} onPress={toggleFollow} tone={p.followedByMe ? "quiet" : "brand"} grow />
+          <>
+            <Pill icon="add" label="Follow" onPress={toggleFollow} tone="brand" grow />
+            <Pill icon="share-outline" label="Share" onPress={share} grow />
+            {me && <Pill icon="ellipsis-horizontal" label="" onPress={more} accessibilityLabel="More: report or block" />}
+          </>
         )}
-        <Pill icon="share-outline" label="Share" onPress={share} grow />
-        {me && !p.isMe && <Pill icon="ellipsis-horizontal" label="" onPress={more} accessibilityLabel="More: report or block" />}
       </View>
 
       {seller?.liveNow && (
@@ -481,7 +510,7 @@ function About({ p, seller }: { p: any; seller: any }) {
   );
 }
 
-function Pill({ icon, label, onPress, tone = "quiet", grow, accessibilityLabel }: { icon: any; label: string; onPress: () => void; tone?: "brand" | "quiet"; grow?: boolean; accessibilityLabel?: string }) {
+function Pill({ icon, label, onPress, tone = "quiet", grow, chevron, accessibilityLabel }: { icon: any; label: string; onPress: () => void; tone?: "brand" | "quiet"; grow?: boolean; chevron?: boolean; accessibilityLabel?: string }) {
   const c = useColors();
   return (
     <Pressable
@@ -492,6 +521,7 @@ function Pill({ icon, label, onPress, tone = "quiet", grow, accessibilityLabel }
     >
       <Icon name={icon} size={17} color={tone === "brand" ? "#fff" : c.ink} />
       {!!label && <T size={14} weight="700" color={tone === "brand" ? "#fff" : c.ink}>{label}</T>}
+      {chevron && <Icon name="chevron-down" size={14} color={c.muted} />}
     </Pressable>
   );
 }

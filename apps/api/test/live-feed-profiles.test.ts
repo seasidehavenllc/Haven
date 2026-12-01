@@ -139,3 +139,28 @@ describe("removing listings", () => {
     expect((await b.call("PATCH", `/seller/products/${p.id}`, { status: "ACTIVE" })).status).toBe(403);
   });
 });
+
+describe("direct messages", () => {
+  it("sends, lists the inbox with unread counts, marks read on open, and stops when blocked", async () => {
+    const a = await buyer();
+    const b = await buyer();
+    const sent = await a.call("POST", `/messages/u_${b.tag}`, { body: "Hi! Is the jacket still available?" });
+    expect(sent.status).toBe(200);
+    expect(sent.json.mine).toBe(true);
+
+    const inbox = await b.call("GET", "/messages");
+    expect(inbox.json[0].user.handle).toBe(`u_${a.tag}`);
+    expect(inbox.json[0].unread).toBe(1);
+    expect(inbox.json[0].last.mine).toBe(false);
+
+    const thread = await b.call("GET", `/messages/u_${a.tag}`);
+    expect(thread.json.messages.map((m: any) => m.body)).toEqual(["Hi! Is the jacket still available?"]);
+    expect((await b.call("GET", "/messages")).json[0].unread).toBe(0);
+
+    expect((await a.call("POST", `/messages/u_${a.tag}`, { body: "me" })).status).toBe(409);
+    await b.call("POST", `/users/u_${a.tag}/block`);
+    expect((await a.call("POST", `/messages/u_${b.tag}`, { body: "hello?" })).status).toBe(409);
+    expect((await a.call("GET", "/messages")).json).toEqual([]);
+    expect((await a.call("GET", `/messages/u_${b.tag}`)).json.blocked).toBe(true);
+  });
+});
