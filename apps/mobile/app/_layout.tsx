@@ -68,15 +68,18 @@ function AppStack() {
   );
 }
 
-/** Shown while a saved sign-in is checked. If the server can't be reached, says so and offers a retry. */
+/**
+ * Only shown on a first open (or right after signing in on a new phone): returning users open straight into
+ * the app from their saved account. Retries happen on their own; Try again appears only once those gave up.
+ */
 function Splash() {
   const c = useColors();
   const { offline, reload } = useMe();
   const [busy, setBusy] = useState(false);
-  // Never just spin: if the check takes longer than it should, offer a retry.
+  // Never just spin silently: if it takes a while, say the server is starting up (it's still retrying).
   const [slow, setSlow] = useState(false);
   useEffect(() => {
-    const t = setTimeout(() => setSlow(true), 12_000);
+    const t = setTimeout(() => setSlow(true), 6_000);
     return () => clearTimeout(t);
   }, []);
   const retry = useCallback(async () => {
@@ -91,7 +94,7 @@ function Splash() {
   // Keep trying on its own while the server can't be reached, and again whenever the app comes back to the front.
   useEffect(() => {
     if (!offline) return;
-    const timer = setInterval(retry, 10_000);
+    const timer = setInterval(retry, 15_000);
     const sub = AppState.addEventListener("change", (s) => s === "active" && void retry());
     return () => {
       clearInterval(timer);
@@ -110,8 +113,7 @@ function Splash() {
       ) : slow ? (
         <>
           <ActivityIndicator color={c.brand} />
-          <T color={c.muted} style={{ textAlign: "center" }}>This is taking longer than usual.</T>
-          <Btn title="Try again" busy={busy} onPress={retry} style={{ alignSelf: "stretch" }} />
+          <T color={c.muted} style={{ textAlign: "center" }}>Connecting to Haven…</T>
         </>
       ) : (
         <ActivityIndicator color={c.brand} />
