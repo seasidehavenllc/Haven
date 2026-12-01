@@ -60,6 +60,9 @@ function AppStack() {
         <Stack.Screen name="u/[handle]" options={{ title: "" }} />
         <Stack.Screen name="profile/edit" options={{ title: "Edit profile" }} />
         <Stack.Screen name="follows/[handle]" options={{ title: "" }} />
+        <Stack.Screen name="people" options={{ title: "Who to follow" }} />
+        <Stack.Screen name="post/new" options={{ presentation: "modal", headerShown: false }} />
+        <Stack.Screen name="post/[id]" options={{ title: "Post" }} />
         <Stack.Screen name="messages/index" options={{ title: "Messages" }} />
         <Stack.Screen name="messages/[handle]" options={{ title: "" }} />
         <Stack.Screen name="video/[id]" options={{ title: "", headerTransparent: true }} />

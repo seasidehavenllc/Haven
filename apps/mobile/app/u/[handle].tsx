@@ -10,11 +10,15 @@ import { SITE } from "@/components/LiveShow";
 import { Avatar, Empty, ErrorNote, Icon, Loading, T, minPrice, stock, useColors } from "@/components/ui";
 import { ReviewSection } from "@/components/Reviews";
 import { AutoCarousel } from "@/components/AutoCarousel";
+import { PostCard, RichText, SellerBadge, type Post } from "@/components/PostCard";
 
 const compact = (n: number) => (n >= 1_000_000 ? `${(n / 1_000_000).toFixed(1)}M` : n >= 10_000 ? `${Math.round(n / 1000)}K` : n >= 1000 ? `${(n / 1000).toFixed(1)}K` : String(n));
 const when = (d: string) => new Date(d).toLocaleString([], { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 
-type Tab = "shop" | "videos" | "reviews" | "about";
+type Tab = "posts" | "shop" | "videos" | "replies" | "media" | "likes" | "reviews" | "about";
+type PostTab = "posts" | "replies" | "media" | "likes";
+const POST_TABS: Tab[] = ["posts", "replies", "media", "likes"];
+const TAB_LABEL: Record<Tab, string> = { posts: "Posts", shop: "Shop", videos: "Videos", replies: "Replies", media: "Media", likes: "Likes", reviews: "Reviews", about: "About" };
 type Sort = "new" | "price_low" | "price_high";
 
 /**
@@ -33,6 +37,9 @@ export default function Profile() {
   const [toast, setToast] = useState<string | null>(null);
   const toastTimer = useRef<any>(null);
   const shop = useShop(handle!, !!profile.data?.seller && !profile.data?.blocked);
+  // Sellers open on Shop, everyone else on Posts.
+  const showing: Tab = tab ?? (profile.data?.seller && !profile.data?.blocked ? "shop" : "posts");
+  const feed = usePosts(handle!, POST_TABS.includes(showing) ? (showing as PostTab) : null);
 
   useEffect(() => () => clearTimeout(toastTimer.current), []);
   // Coming back from Edit profile or a follower list: show the latest. A changed username moves this screen to the new one.
@@ -55,9 +62,11 @@ export default function Profile() {
   if (profile.error || !profile.data) return <View style={{ padding: 16 }}><ErrorNote error={profile.error} /></View>;
   const p = profile.data;
   const seller = p.blocked ? null : p.seller;
-  const current: Tab = tab ?? (seller ? "shop" : "videos");
+  const current: Tab = tab ?? (seller ? "shop" : "posts");
+  const postTab = POST_TABS.includes(current);
+  const inset = postTab ? 16 : 0;
   const cover: string | null = p.blocked ? null : p.coverUrl ?? seller?.storefront?.bannerUrl ?? null;
-  const tabs: Tab[] = seller ? ["shop", "videos", "reviews", "about"] : ["videos", "about"];
+  const tabs: Tab[] = seller ? ["shop", "posts", "videos", "replies", "media", "reviews", "about"] : ["posts", "replies", "media", "videos", "likes", "about"];
 
   async function toggleFollow() {
     const next = !p.followedByMe;
@@ -118,15 +127,16 @@ export default function Profile() {
     }
   }
 
+  const joined = new Date(p.createdAt).toLocaleDateString([], { month: "long", year: "numeric" });
   const header = (
-    <View style={{ gap: 14, paddingBottom: 6 }}>
-      {/* Banner and photo. A live seller gets a ring and a LIVE tag on their photo; tap it to watch. */}
+    <View style={{ gap: 12, paddingBottom: 6, paddingHorizontal: inset }}>
+      {/* Banner, then the photo overlapping it on the left with the buttons on the right. A live seller gets a red ring and a LIVE tag. */}
       <View>
         <Pressable
           disabled={!p.isMe}
           onPress={() => router.push("/profile/edit")}
           accessibilityLabel={p.isMe ? "Change your cover photo" : undefined}
-          style={{ height: seller || cover ? 130 : 80, marginHorizontal: -16, backgroundColor: c.brand + "33", overflow: "hidden" }}
+          style={{ height: 150, marginHorizontal: -16, backgroundColor: c.brand + "33", overflow: "hidden" }}
         >
           {cover ? (
             <Image source={{ uri: cover }} style={{ width: "100%", height: "100%" }} />
@@ -137,93 +147,90 @@ export default function Profile() {
               <View style={{ flex: 1, backgroundColor: c.live + "30" }} />
             </View>
           )}
-          {p.isMe && (
+          {p.isMe && !cover && (
             <View style={{ position: "absolute", right: 12, top: 10, flexDirection: "row", alignItems: "center", gap: 5, backgroundColor: "#000000aa", borderRadius: 999, paddingHorizontal: 10, paddingVertical: 5 }}>
               <Icon name="camera" size={13} color="#fff" />
-              <T size={12} weight="700" color="#fff">{cover ? "Edit cover" : "Add cover"}</T>
+              <T size={12} weight="700" color="#fff">Add cover</T>
             </View>
           )}
         </Pressable>
-        <View style={{ flexDirection: "row", alignItems: "flex-end", gap: 12, marginTop: -44 }}>
+        <View style={{ flexDirection: "row", alignItems: "flex-end", justifyContent: "space-between", marginTop: -36 }}>
           <Pressable
             disabled={!seller?.liveNow && !p.isMe}
             onPress={() => (seller?.liveNow ? router.push(`/live/${seller.liveNow.id}`) : router.push("/profile/edit"))}
             accessibilityLabel={seller?.liveNow ? `${p.displayName} is live. Watch now` : p.isMe ? "Change your profile photo" : undefined}
           >
             <View style={{ borderRadius: 999, borderWidth: 3, borderColor: seller?.liveNow ? c.live : c.paper, padding: 2, backgroundColor: c.paper }}>
-              <Avatar uri={p.avatarUrl} name={p.displayName} size={88} />
+              <Avatar uri={p.avatarUrl} name={p.displayName} size={76} />
             </View>
-            {p.isMe && !seller?.liveNow && (
-              <View style={{ position: "absolute", right: 2, bottom: 2, width: 28, height: 28, borderRadius: 14, backgroundColor: c.brand, alignItems: "center", justifyContent: "center", borderWidth: 2, borderColor: c.paper }}>
-                <Icon name="camera" size={14} color="#fff" />
-              </View>
-            )}
             {seller?.liveNow && (
               <View style={{ position: "absolute", bottom: -6, alignSelf: "center", backgroundColor: c.live, borderRadius: 6, paddingHorizontal: 7, paddingVertical: 2, borderWidth: 2, borderColor: c.paper }}>
                 <T size={11} weight="800" color="#fff">LIVE</T>
               </View>
             )}
           </Pressable>
-          <View style={{ flex: 1, paddingBottom: 4, gap: 2 }}>
-            <T size={21} weight="800" lines={1}>{p.displayName}</T>
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-              <T size={13} color={c.muted} lines={1} style={{ flexShrink: 1 }}>@{p.handle}</T>
-              {seller && (
-                <View style={{ flexDirection: "row", alignItems: "center", gap: 3, backgroundColor: c.ai, borderRadius: 6, paddingHorizontal: 6, paddingVertical: 2 }}>
-                  <Icon name="storefront" size={10} color="#fff" />
-                  <T size={10} weight="800" color="#fff">SELLER</T>
-                </View>
-              )}
-            </View>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingBottom: 2 }}>
+            {p.isMe ? (
+              <>
+                <Round icon="share-outline" onPress={share} label="Share profile" />
+                <Round icon="chatbubbles-outline" onPress={() => router.push("/messages")} label="Messages" />
+                <Pill label="Edit profile" onPress={() => router.push("/profile/edit")} />
+              </>
+            ) : p.blocked ? (
+              <>
+                <Round icon="share-outline" onPress={share} label="Share" />
+                {me && <Round icon="ellipsis-horizontal" onPress={more} label="More: report or block" />}
+              </>
+            ) : (
+              <>
+                {me && <Round icon="ellipsis-horizontal" onPress={more} label="More: report or block" />}
+                <Round icon="mail-outline" onPress={message} label="Message" />
+                {p.followedByMe ? <Pill label="Following" onPress={followingMenu} accessibilityLabel="Following. Unfollow, block or report" /> : <Pill label="Follow" onPress={toggleFollow} tone="solid" />}
+              </>
+            )}
           </View>
         </View>
       </View>
 
-      <View style={{ flexDirection: "row", gap: 14 }}>
-        <Pressable onPress={() => router.push(`/follows/${p.handle}?tab=followers`)} hitSlop={8} accessibilityRole="button" accessibilityLabel={`${p.followerCount} followers. See who`}>
-          <T size={14}><T size={14} weight="800">{compact(p.followerCount)}</T> <T size={14} color={c.muted}>{p.followerCount === 1 ? "follower" : "followers"}</T></T>
-        </Pressable>
-        <Pressable onPress={() => router.push(`/follows/${p.handle}?tab=following`)} hitSlop={8} accessibilityRole="button" accessibilityLabel={`Following ${p.followingCount}. See who`}>
-          <T size={14}><T size={14} weight="800">{compact(p.followingCount)}</T> <T size={14} color={c.muted}>following</T></T>
-        </Pressable>
-        {seller?.stats?.rating != null && (
-          <T size={14}><Icon name="star" size={13} color={c.warn} /> <T size={14} weight="800">{seller.stats.rating.toFixed(1)}</T> <T size={14} color={c.muted}>({seller.stats.reviewCount})</T></T>
-        )}
+      <View style={{ gap: 2 }}>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+          <T size={22} weight="800" lines={1} style={{ flexShrink: 1 }}>{p.displayName}</T>
+          {seller && <SellerBadge size={17} />}
+        </View>
+        <T size={15} color={c.muted} lines={1}>@{p.handle}</T>
       </View>
-      {p.bio ? <T size={14}>{p.bio}</T> : null}
-      {seller?.storefront?.description && !p.bio ? <T size={14}>{seller.storefront.description}</T> : null}
+      {p.bio ? <RichText text={p.bio} /> : seller?.storefront?.description ? <RichText text={seller.storefront.description} /> : null}
+
+      <View style={{ flexDirection: "row", flexWrap: "wrap", columnGap: 14, rowGap: 4 }}>
+        {seller && (
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+            <Icon name="storefront-outline" size={15} color={c.muted} />
+            <T size={14} color={c.muted} lines={1}>{seller.storefront?.name ?? seller.businessName}</T>
+          </View>
+        )}
+        {seller?.stats?.rating != null && (
+          <Pressable onPress={() => setTab("reviews")} style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+            <Icon name="star" size={14} color={c.warn} />
+            <T size={14} color={c.muted}>{seller.stats.rating.toFixed(1)} ({seller.stats.reviewCount})</T>
+          </Pressable>
+        )}
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+          <Icon name="calendar-outline" size={15} color={c.muted} />
+          <T size={14} color={c.muted}>Joined {joined}</T>
+        </View>
+      </View>
+
+      <View style={{ flexDirection: "row", gap: 16 }}>
+        <Pressable onPress={() => router.push(`/follows/${p.handle}?tab=following`)} hitSlop={8} accessibilityRole="button" accessibilityLabel={`Following ${p.followingCount}. See who`}>
+          <T size={14}><T size={14} weight="800">{compact(p.followingCount)}</T> <T size={14} color={c.muted}>Following</T></T>
+        </Pressable>
+        <Pressable onPress={() => router.push(`/follows/${p.handle}?tab=followers`)} hitSlop={8} accessibilityRole="button" accessibilityLabel={`${p.followerCount} followers. See who`}>
+          <T size={14}><T size={14} weight="800">{compact(p.followerCount)}</T> <T size={14} color={c.muted}>{p.followerCount === 1 ? "Follower" : "Followers"}</T></T>
+        </Pressable>
+      </View>
 
       <ErrorNote error={err} />
       {p.blockedByMe && <T size={13} color={c.muted}>You blocked @{p.handle}. You won't see each other's shop, videos, comments or chat.</T>}
-
-      {/* Actions. */}
-      <View style={{ flexDirection: "row", gap: 8 }}>
-        {p.isMe ? (
-          <>
-            <Pill icon="create-outline" label="Edit profile" onPress={() => router.push("/profile/edit")} tone="brand" grow />
-            <Pill icon="settings-outline" label="" onPress={() => router.push("/account")} accessibilityLabel="Settings" />
-            <Pill icon="chatbubbles-outline" label="" onPress={() => router.push("/messages")} accessibilityLabel="Messages" />
-            <Pill icon="share-outline" label="Share" onPress={share} grow />
-          </>
-        ) : p.blocked ? (
-          <>
-            <Pill icon="share-outline" label="Share" onPress={share} grow />
-            {me && <Pill icon="ellipsis-horizontal" label="" onPress={more} accessibilityLabel="More: report or block" />}
-          </>
-        ) : p.followedByMe ? (
-          <>
-            <Pill icon="chatbubble-ellipses-outline" label="Message" onPress={message} tone="brand" grow />
-            <Pill icon="person-outline" label="Following" chevron onPress={followingMenu} accessibilityLabel="Following. Unfollow, block or report" />
-            <Pill icon="share-outline" label="" onPress={share} accessibilityLabel="Share" />
-          </>
-        ) : (
-          <>
-            <Pill icon="add" label="Follow" onPress={toggleFollow} tone="brand" grow />
-            <Pill icon="share-outline" label="Share" onPress={share} grow />
-            {me && <Pill icon="ellipsis-horizontal" label="" onPress={more} accessibilityLabel="More: report or block" />}
-          </>
-        )}
-      </View>
 
       {seller?.liveNow && (
         <Pressable onPress={() => router.push(`/live/${seller.liveNow.id}`)} style={{ flexDirection: "row", alignItems: "center", gap: 12, backgroundColor: c.live, borderRadius: 16, padding: 12 }}>
@@ -270,20 +277,17 @@ export default function Profile() {
         </View>
       )}
 
-      {/* Tabs. */}
-      <View style={{ flexDirection: "row", borderBottomWidth: 1, borderBottomColor: c.line }}>
+      {/* Tabs. They scroll sideways when there are more than fit. */}
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -16, borderBottomWidth: 1, borderBottomColor: c.line }} contentContainerStyle={{ paddingHorizontal: 6, minWidth: width }}>
         {tabs.map((t) => (
-          <Pressable key={t} onPress={() => setTab(t)} style={{ flex: 1, alignItems: "center", paddingVertical: 10 }} accessibilityRole="tab" accessibilityState={{ selected: current === t }}>
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 5 }}>
-              <Icon name={t === "shop" ? "storefront" : t === "videos" ? "play-circle" : t === "reviews" ? "star" : "information-circle"} size={16} color={current === t ? c.ink : c.muted} />
-              <T size={14} weight="700" color={current === t ? c.ink : c.muted}>
-                {t === "shop" ? `Shop${seller?.stats?.products ? ` ${compact(seller.stats.products)}` : ""}` : t === "videos" ? "Videos" : t === "reviews" ? "Reviews" : "About"}
-              </T>
-            </View>
-            <View style={{ position: "absolute", bottom: -1, height: 3, width: 44, borderRadius: 2, backgroundColor: current === t ? c.brand : "transparent" }} />
+          <Pressable key={t} onPress={() => setTab(t)} style={{ flexGrow: 1, alignItems: "center", paddingTop: 12, paddingHorizontal: 12 }} accessibilityRole="tab" accessibilityState={{ selected: current === t }}>
+            <T size={15} weight={current === t ? "800" : "600"} color={current === t ? c.ink : c.muted}>
+              {t === "shop" && seller?.stats?.products ? `Shop ${compact(seller.stats.products)}` : TAB_LABEL[t]}
+            </T>
+            <View style={{ height: 4, alignSelf: "stretch", borderRadius: 2, marginTop: 10, backgroundColor: current === t ? c.brand : "transparent" }} />
           </Pressable>
         ))}
-      </View>
+      </ScrollView>
 
       {current === "shop" && <ShopTools shop={shop} />}
     </View>
@@ -305,7 +309,30 @@ export default function Profile() {
           ),
         }}
       />
-      {current === "shop" ? (
+      {postTab ? (
+        <FlatList
+          key="posts"
+          data={feed.items}
+          keyExtractor={(x) => x.id}
+          ListHeaderComponent={header}
+          contentContainerStyle={{ paddingBottom: 40 }}
+          onEndReached={feed.more}
+          onEndReachedThreshold={0.6}
+          renderItem={({ item }) => <PostCard post={item} onDeleted={feed.remove} />}
+          ListEmptyComponent={
+            feed.loading ? (
+              <ActivityIndicator color={c.brand} style={{ marginTop: 20 }} />
+            ) : (
+              <View style={{ padding: 16 }}>
+                <Empty title={current === "posts" ? (p.isMe ? "You haven't posted yet" : "No posts yet") : current === "replies" ? "No replies yet" : current === "media" ? "No photos yet" : "No likes yet"}>
+                  {p.isMe && current === "posts" ? "Share a new drop, a deal, or when your next show starts. Tap + on Home." : undefined}
+                </Empty>
+              </View>
+            )
+          }
+          ListFooterComponent={feed.loading && feed.items.length ? <ActivityIndicator color={c.brand} style={{ marginVertical: 12 }} /> : undefined}
+        />
+      ) : current === "shop" ? (
         <FlatList
           key="shop"
           data={shop.items}
@@ -363,6 +390,37 @@ export default function Profile() {
       )}
     </>
   );
+}
+
+/** Someone's posts, replies, photos or likes, a page at a time. */
+function usePosts(handle: string, filter: PostTab | null) {
+  const [items, setItems] = useState<Post[]>([]);
+  const [next, setNext] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+  const req = useRef(0);
+  const load = useCallback(
+    async (before?: string) => {
+      if (!filter) return;
+      const n = ++req.current;
+      setLoading(true);
+      try {
+        const r = await api<{ posts: Post[]; next: { before: string } | null }>(`/users/${handle}/posts?filter=${filter}${before ? `&before=${encodeURIComponent(before)}` : ""}`);
+        if (n !== req.current) return;
+        setItems((cur) => (before ? [...cur, ...r.posts] : r.posts));
+        setNext(r.next?.before ?? null);
+      } catch {
+        /* keep what we have */
+      } finally {
+        if (n === req.current) setLoading(false);
+      }
+    },
+    [handle, filter],
+  );
+  useEffect(() => {
+    setItems([]);
+    load();
+  }, [load]);
+  return { items, loading, more: () => next && !loading && load(next), remove: (id: string) => setItems((x) => x.filter((p) => p.id !== id)), reload: () => load() };
 }
 
 /** The seller's products, searchable and sortable, a page at a time. */
@@ -510,18 +568,28 @@ function About({ p, seller }: { p: any; seller: any }) {
   );
 }
 
-function Pill({ icon, label, onPress, tone = "quiet", grow, chevron, accessibilityLabel }: { icon: any; label: string; onPress: () => void; tone?: "brand" | "quiet"; grow?: boolean; chevron?: boolean; accessibilityLabel?: string }) {
+/** A rounded text button: outlined, or solid white for Follow. */
+function Pill({ label, onPress, tone = "outline", accessibilityLabel }: { label: string; onPress: () => void; tone?: "outline" | "solid"; accessibilityLabel?: string }) {
   const c = useColors();
+  const solid = tone === "solid";
   return (
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel ?? label}
-      style={({ pressed }) => ({ flex: grow ? 1 : undefined, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, minHeight: 42, paddingHorizontal: 14, borderRadius: 12, backgroundColor: tone === "brand" ? c.brand : c.card, borderWidth: 1, borderColor: tone === "brand" ? c.brand : c.line, opacity: pressed ? 0.8 : 1 })}
+      style={({ pressed }) => ({ minHeight: 36, paddingHorizontal: 18, borderRadius: 999, alignItems: "center", justifyContent: "center", backgroundColor: solid ? c.ink : "transparent", borderWidth: 1, borderColor: solid ? c.ink : c.muted, opacity: pressed ? 0.8 : 1 })}
     >
-      <Icon name={icon} size={17} color={tone === "brand" ? "#fff" : c.ink} />
-      {!!label && <T size={14} weight="700" color={tone === "brand" ? "#fff" : c.ink}>{label}</T>}
-      {chevron && <Icon name="chevron-down" size={14} color={c.muted} />}
+      <T size={15} weight="800" color={solid ? c.paper : c.ink}>{label}</T>
+    </Pressable>
+  );
+}
+
+/** A round icon button next to the profile photo. */
+function Round({ icon, onPress, label }: { icon: any; onPress: () => void; label: string }) {
+  const c = useColors();
+  return (
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={label} hitSlop={4} style={({ pressed }) => ({ width: 36, height: 36, borderRadius: 18, borderWidth: 1, borderColor: c.muted, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.7 : 1 })}>
+      <Icon name={icon} size={18} color={c.ink} />
     </Pressable>
   );
 }

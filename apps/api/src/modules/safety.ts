@@ -13,7 +13,7 @@ import { notify } from "../notify";
  * your own account. Moderators act on reports in Admin → Reports.
  */
 
-export const REPORT_TARGETS = ["video", "comment", "stream", "chat", "user", "product", "review"] as const;
+export const REPORT_TARGETS = ["video", "comment", "stream", "chat", "user", "product", "review", "post"] as const;
 type Target = (typeof REPORT_TARGETS)[number];
 
 /** Everyone this person has blocked or been blocked by. Content between them is hidden both ways. */
@@ -46,6 +46,8 @@ async function ownerOf(type: Target, id: string): Promise<string | null | undefi
       return (await prisma.user.findUnique({ where: { id }, select: { id: true } }))?.id;
     case "review":
       return (await prisma.review.findUnique({ where: { id }, select: { userId: true } }))?.userId;
+    case "post":
+      return (await prisma.post.findUnique({ where: { id }, select: { authorId: true } }))?.authorId;
   }
 }
 
@@ -201,6 +203,15 @@ export async function safetyRoutes(app: FastifyInstance) {
         case "review":
           await prisma.review.update({ where: { id: b.targetId }, data: { hidden: true } });
           break;
+        case "post": {
+          const p = await prisma.post.findUniqueOrThrow({ where: { id: b.targetId } });
+          if (!p.hidden)
+            await prisma.$transaction([
+              prisma.post.update({ where: { id: p.id }, data: { hidden: true } }),
+              ...(p.replyToId ? [prisma.post.update({ where: { id: p.replyToId }, data: { replyCount: { decrement: 1 } } })] : []),
+            ]);
+          break;
+        }
         case "user":
           throw badRequest("To act on a person, suspend them instead");
       }
@@ -246,6 +257,10 @@ async function preview(type: Target, id: string) {
     case "review": {
       const r = await prisma.review.findUnique({ where: { id }, select: { rating: true, body: true, hidden: true, productId: true, user: { select: { handle: true } } } });
       return r && { text: `${"★".repeat(r.rating)} ${r.body || "(no text)"}`, by: r.user.handle, status: r.hidden ? "REMOVED" : "VISIBLE", link: `/p/${r.productId}` };
+    }
+    case "post": {
+      const p = await prisma.post.findUnique({ where: { id }, select: { body: true, imageUrl: true, hidden: true, author: { select: { handle: true } } } });
+      return p && { text: p.body || (p.imageUrl ? "(photo)" : "(no text)"), by: p.author.handle, status: p.hidden ? "REMOVED" : "VISIBLE", link: `/posts/${id}` };
     }
     case "user": {
       const u = await prisma.user.findUnique({ where: { id }, select: { handle: true, displayName: true, bio: true, status: true } });

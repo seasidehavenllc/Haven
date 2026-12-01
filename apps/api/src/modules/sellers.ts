@@ -207,10 +207,13 @@ export async function sellerRoutes(app: FastifyInstance) {
     return { user };
   });
 
-  /** Who follows someone, or who they follow, newest first. Blocked people are left out. */
+  /** Who follows someone, or who they follow, newest first. Blocked people are left out; `sellers=true` lists only sellers. */
   for (const kind of ["followers", "following"] as const) {
     app.get(`/users/:handle/${kind}`, async (req) => {
-      const q = parse(z.object({ offset: z.coerce.number().int().min(0).max(10000).default(0), limit: z.coerce.number().int().min(1).max(100).default(50) }), req.query ?? {});
+      const q = parse(
+        z.object({ offset: z.coerce.number().int().min(0).max(10000).default(0), limit: z.coerce.number().int().min(1).max(100).default(50), sellers: z.enum(["true", "false"]).default("false") }),
+        req.query ?? {},
+      );
       const u = await prisma.user.findUnique({ where: { handle: (req.params as { handle: string }).handle }, select: { id: true } });
       if (!u) throw notFound("User");
       const hidden = req.user
@@ -218,7 +221,8 @@ export async function sellerRoutes(app: FastifyInstance) {
             b.blockerId === req.user!.id ? b.blockedId : b.blockerId,
           )
         : [];
-      const person = { status: "ACTIVE" as const, id: { notIn: hidden } };
+      // `sellers=true` keeps only approved sellers (the "Sellers" tab).
+      const person = { status: "ACTIVE" as const, id: { notIn: hidden }, ...(q.sellers === "true" ? { seller: { status: "APPROVED" as const } } : {}) };
       const where = kind === "followers" ? { followeeId: u.id, follower: person } : { followerId: u.id, followee: person };
       const sel = { select: { id: true, handle: true, displayName: true, avatarUrl: true, bio: true, seller: { select: { status: true } } } };
       const [rows, total] = await Promise.all([

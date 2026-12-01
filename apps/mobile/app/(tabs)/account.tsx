@@ -109,6 +109,8 @@ function Profile() {
       <View style={{ borderRadius: 18, borderWidth: 1, borderColor: c.line, backgroundColor: c.card, overflow: "hidden" }}>
         <Row icon="notifications-outline" label="Notifications" onPress={() => router.push("/notifications")} />
         <Divider />
+        <Row icon={me!.canSell ? "radio-outline" : "rocket-outline"} label={me!.canSell ? "Sell & go live" : "Become a seller"} onPress={() => router.push("/sell")} />
+        <Divider />
         {me!.canSell && (
           <>
             <Row icon="wallet-outline" label="Payouts" onPress={() => router.push("/payouts")} />
