@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import * as SecureStore from "expo-secure-store";
 import { io, type Socket } from "socket.io-client";
 import { api, accessToken, API_URL, ApiError, onAuthChange } from "./api";
 
@@ -39,40 +40,95 @@ type MeState = {
   me: Me | null;
   /** True once we know whether someone is signed in. */
   ready: boolean;
-  /** Set when a saved sign-in couldn't be checked because the server didn't answer (not when it was rejected). */
+  /** Set when a saved sign-in couldn't be checked after retrying for a while (not when it was rejected). */
   offline: Error | null;
   reload: () => Promise<void>;
 };
 const MeCtx = createContext<MeState>({ me: null, ready: false, offline: null, reload: async () => {} });
 
+const ME_KEY = "haven.me";
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+/** No answer, a timeout, or the server still starting (5xx/429): worth asking again. */
+const transient = (e: unknown) => !(e instanceof ApiError) || e.status >= 500 || e.status === 429;
+
+/**
+ * Opening the app never waits on the server when someone is already signed in: the last known account is
+ * read from the device and the app opens right away, then /me refreshes it in the background (quietly
+ * retrying while the server wakes up). The splash only blocks when there's nothing saved to show.
+ */
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [me, setMe] = useState<Me | null>(null);
   const [ready, setReady] = useState(false);
   const [offline, setOffline] = useState<Error | null>(null);
-  const load = useCallback(async () => {
+  const meRef = useRef<Me | null>(null);
+  const inflight = useRef<Promise<void> | null>(null);
+  const show = (m: Me | null) => {
+    meRef.current = m;
+    setMe(m);
+  };
+
+  const fetchMe = useCallback(async () => {
     if (!(await accessToken())) {
-      setMe(null);
+      show(null);
       setOffline(null);
       setReady(true);
+      void SecureStore.deleteItemAsync(ME_KEY).catch(() => {});
       return;
     }
-    try {
-      setMe(await api<Me>("/me"));
-      setOffline(null);
-      setReady(true);
-    } catch (e) {
-      // A rejected sign-in (401/403) means signed out. Anything else (no connection, server waking up)
-      // keeps the saved sign-in and lets the splash screen offer a retry instead of a login form.
-      if (e instanceof ApiError && (e.status === 401 || e.status === 403)) {
-        setMe(null);
+    // Nothing on screen yet: use the saved account so the app opens immediately.
+    if (!meRef.current) {
+      try {
+        const raw = await SecureStore.getItemAsync(ME_KEY);
+        if (raw) {
+          show(JSON.parse(raw) as Me);
+          setReady(true);
+        }
+      } catch {}
+    }
+    // Keep asking for about a minute and a half, backing off, so a server that's waking up never shows an error.
+    const deadline = Date.now() + 90_000;
+    for (let attempt = 0; ; attempt++) {
+      try {
+        const fresh = await api<Me>("/me", { timeoutMs: 30_000 });
+        show(fresh);
         setOffline(null);
         setReady(true);
-      } else {
-        setOffline(e as Error);
+        void SecureStore.setItemAsync(ME_KEY, JSON.stringify(fresh)).catch(() => {});
+        break;
+      } catch (e) {
+        if (!transient(e)) {
+          // A rejected sign-in (401/403) means signed out.
+          if (e instanceof ApiError && (e.status === 401 || e.status === 403)) {
+            show(null);
+            void SecureStore.deleteItemAsync(ME_KEY).catch(() => {});
+          }
+          setOffline(null);
+          setReady(true);
+          break;
+        }
+        if (Date.now() >= deadline) {
+          // Only matters when there was no saved account to open with; otherwise the app is already in use.
+          setOffline(e as Error);
+          break;
+        }
+        await sleep(Math.min(1500 * 2 ** attempt, 10_000));
       }
     }
     resetSocket();
   }, []);
+
+  // One check at a time: a tap on Try again or a sign-in during a check waits for it, then runs once more if needed.
+  const load = useCallback(async () => {
+    while (inflight.current) await inflight.current.catch(() => {});
+    const p = fetchMe();
+    inflight.current = p;
+    try {
+      await p;
+    } finally {
+      inflight.current = null;
+    }
+  }, [fetchMe]);
+
   useEffect(() => {
     load();
     return onAuthChange(() => void load());

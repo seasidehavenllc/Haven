@@ -62,7 +62,7 @@ async function refresh(): Promise<boolean> {
   return refreshing;
 }
 
-export async function api<T = any>(path: string, init: { method?: string; body?: unknown; form?: FormData } = {}, retry = true): Promise<T> {
+export async function api<T = any>(path: string, init: { method?: string; body?: unknown; form?: FormData; timeoutMs?: number } = {}, retry = true): Promise<T> {
   const headers: Record<string, string> = {};
   const token = await accessToken();
   if (token) headers.authorization = `Bearer ${token}`;
@@ -71,13 +71,13 @@ export async function api<T = any>(path: string, init: { method?: string; body?:
   const method = init.method ?? (init.body !== undefined ? "POST" : "GET");
   let res: Response;
   try {
-    res = await send(`${API_URL}${path}`, { method, headers, body: init.body !== undefined ? JSON.stringify(init.body) : undefined });
+    res = await send(`${API_URL}${path}`, { method, headers, body: init.body !== undefined ? JSON.stringify(init.body) : undefined }, init.timeoutMs);
   } catch (e) {
     // iOS drops idle keep-alive connections ("The network connection was lost"). A read is safe to
     // send again, and the second try opens a fresh connection.
     if (method !== "GET") throw e;
     await new Promise((r) => setTimeout(r, 600));
-    res = await send(`${API_URL}${path}`, { method, headers });
+    res = await send(`${API_URL}${path}`, { method, headers }, init.timeoutMs);
   }
   if (res.status === 401 && retry && (await refresh())) return api<T>(path, init, false);
   const text = await res.text();
@@ -86,10 +86,10 @@ export async function api<T = any>(path: string, init: { method?: string; body?:
   return json as T;
 }
 
-/** One request that gives up after 20 seconds instead of spinning forever. Network failures throw a plain Error. */
-async function send(url: string, init: { method: string; headers: Record<string, string>; body?: string }): Promise<Response> {
+/** One request that gives up after 20 seconds (or `timeoutMs`) instead of spinning forever. Network failures throw a plain Error. */
+async function send(url: string, init: { method: string; headers: Record<string, string>; body?: string }, timeoutMs = 20_000): Promise<Response> {
   const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), 20_000);
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
   try {
     return await fetch(url, { ...init, signal: ctrl.signal });
   } catch (e: any) {
