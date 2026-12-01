@@ -13,8 +13,9 @@
       "infoPlist": {
         "NSCameraUsageDescription": "Take photos of items to create listings.",
         "NSPhotoLibraryUsageDescription": "Choose photos of items to create listings.",
-        "NSMicrophoneUsageDescription": "Record sound with your videos.",
-        "ITSAppUsesNonExemptEncryption": false
+        "NSMicrophoneUsageDescription": "Record sound with your videos and live shows, and hear \"item sell\" to list items hands-free.",
+        "ITSAppUsesNonExemptEncryption": false,
+        "NSSpeechRecognitionUsageDescription": "Hear \"item sell\" during your live show so you can list items hands-free. Speech is turned into text on your phone."
       },
       "usesAppleSignIn": true
     },

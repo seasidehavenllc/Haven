@@ -14,32 +14,11 @@ import { randomUUID } from "node:crypto";
 import { notify, createNotifications, deliver } from "../notify";
 import { storeUpload } from "../storage";
 import { analyzeScan } from "./scanner";
-import { formatMoney } from "@haven/shared";
+import { formatMoney, priceFromSpeech, titleFromSpeech } from "@haven/shared";
+import { studioPhoto } from "./studioPhoto";
 
-/**
- * Pull a price out of what the host said or typed: "$45", "45 dollars", "45.50 bucks", "price 45".
- * Returns cents, or null when no price was said.
- */
-export function priceFromSpeech(text: string): number | null {
-  const m =
-    text.match(/\$\s?(\d{1,6}(?:[.,]\d{1,2})?)/) ??
-    text.match(/(\d{1,6}(?:[.,]\d{1,2})?)\s*(?:dollars?|bucks?|usd)\b/i) ??
-    text.match(/\b(?:price|for|only|just)\s*(?:is\s*)?(\d{1,6}(?:[.,]\d{1,2})?)\b/i);
-  if (!m) return null;
-  const cents = Math.round(Number(m[1]!.replace(",", ".")) * 100);
-  return cents > 0 ? cents : null;
-}
-
-/** What's left of the host's words once the price is taken out, as a fallback title. */
-const titleFromSpeech = (text: string) =>
-  text
-    .replace(/\$\s?\d[\d.,]*/g, "")
-    .replace(/\b\d[\d.,]*\s*(?:dollars?|bucks?|usd)\b/gi, "")
-    .replace(/\b(?:price|for|only|just)\s*(?:is\s*)?\d[\d.,]*\b/gi, "")
-    .replace(/\s+/g, " ")
-    .replace(/[\s,.\-–]+$/, "")
-    .trim()
-    .slice(0, 160);
+/** Kept here for existing callers; the parsing lives in @haven/shared so the app can use it too. */
+export { priceFromSpeech };
 
 /** Most hearts one request may carry. The app sends a batch about once a second while someone keeps tapping. */
 export const MAX_LIKE_BATCH = 50;
@@ -344,6 +323,8 @@ export async function streamRoutes(app: FastifyInstance) {
         priceCents: z.coerce.number().int().positive().max(100_000_00).optional(),
         quantity: z.coerce.number().int().min(1).max(999).default(1),
         ai: z.enum(["true", "false"]).default("true"),
+        /** Also make a clean studio-style product photo from the first photo (hands and background removed). */
+        studio: z.enum(["true", "false"]).default("false"),
       }),
       fields,
     );
@@ -353,6 +334,9 @@ export async function streamRoutes(app: FastifyInstance) {
     let listing = { title: titleFromSpeech(input.said), description: input.said, brand: null as string | null, model: null as string | null, categoryId: null as string | null, condition: null as string | null, tags: [] as string[] };
     let aiNote: string | null = null;
     let scanId: string | null = null;
+    const notes: string[] = [];
+    // The studio photo and the listing text are made at the same time, so a voice listing lands in a few seconds.
+    const studioJob = input.studio === "true" && photos.length ? studioPhoto({ sellerId: seller.id, userId: user.id, streamId: s.id, photo: photos[0]! }) : null;
     if (input.ai === "true" && photos.length) {
       const scan = await prisma.productScan.create({ data: { sellerId: seller.id, imageUrls: photos.map((p) => p.url), imageHash: photos[0]!.sha } });
       scanId = scan.id;
@@ -361,11 +345,16 @@ export async function streamRoutes(app: FastifyInstance) {
         const d = done.draft as any;
         if (done.status === "READY" && d) {
           listing = { title: d.title || listing.title, description: d.description || listing.description, brand: d.brand, model: d.model, categoryId: d.categoryId, condition: d.condition, tags: d.tags ?? [] };
-        } else aiNote = "AI couldn't read the photo, so the listing uses your words. You can edit it after the show.";
+        } else notes.push("AI couldn't read the photo, so the listing uses your words. You can edit it after the show.");
       } catch (e: any) {
-        aiNote = e?.status === 402 ? "Out of AI credits, so the listing uses your words." : "AI wasn't available, so the listing uses your words.";
+        notes.push(e?.status === 402 ? "Out of AI credits, so the listing uses your words." : "AI wasn't available, so the listing uses your words.");
       }
     }
+    const studio = studioJob ? await studioJob : null;
+    if (studio && !studio.url) notes.push(studio.note);
+    // The studio shot leads (it's what the shop grid shows); the real live photo stays as the second picture.
+    const media = studio?.url ? [studio.url, ...photos.map((p) => p.url)] : photos.map((p) => p.url);
+    aiNote = notes.length ? notes.join(" ") : null;
     if (listing.title.length < 3) listing.title = `Live item ${new Date().toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}`;
 
     const product = await prisma.$transaction(async (tx) => {
@@ -382,7 +371,7 @@ export async function streamRoutes(app: FastifyInstance) {
           liveMenuEnabled: true,
           sourceScanId: scanId,
           variants: { create: [{ name: "Default", priceCents, quantity: input.quantity }] },
-          media: { create: photos.map((ph, i) => ({ url: ph.url, position: i })) },
+          media: { create: media.map((url, i) => ({ url, position: i })) },
         },
         include: { variants: true, media: true },
       });
@@ -400,7 +389,7 @@ export async function streamRoutes(app: FastifyInstance) {
     emit(`stream:${s.id}`, "stream:menu", { streamId: s.id, added: product.id });
     emit(`stream:${s.id}`, "stream:pinned", { streamId: s.id, productId: product.id });
     emit(`stream:${s.id}`, "stream:chat", line);
-    return { product, aiNote };
+    return { product, aiNote, studioPhoto: !!studio?.url };
   });
 
   app.post("/seller/streams/:id/pin", async (req) => {
