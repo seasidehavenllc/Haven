@@ -260,7 +260,7 @@ export default function Profile() {
       {seller?.upcoming?.length > 0 && (
         <View style={{ gap: 8 }}>
           <T size={17} weight="800">Upcoming shows</T>
-          <AutoCarousel itemWidth={150} gap={10} interval={3200}>
+          <AutoCarousel itemWidth={150} gap={10} speed={22}>
             {seller.upcoming.map((s: any) => (
               <Pressable key={s.id} onPress={() => router.push(`/live/${s.id}`)} style={{ width: 150, borderRadius: 14, overflow: "hidden", backgroundColor: c.card, borderWidth: 1, borderColor: c.line }}>
                 <View style={{ height: 96, backgroundColor: c.line, alignItems: "center", justifyContent: "center" }}>
