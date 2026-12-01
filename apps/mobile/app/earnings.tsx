@@ -1,5 +1,5 @@
-import * as WebBrowser from "expo-web-browser";
-import { useState } from "react";
+import { router, useFocusEffect } from "expo-router";
+import { useCallback, useState } from "react";
 import { RefreshControl, ScrollView, View } from "react-native";
 import { formatMoney } from "@haven/shared";
 import { api } from "@/lib/api";
@@ -17,6 +17,8 @@ export default function Earnings() {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<any>(null);
   const [sent, setSent] = useState<number | null>(null);
+  // Coming back from payout setup: show the new status.
+  useFocusEffect(useCallback(() => { reload(); }, []));
   if (error) return <View style={s.screen}><ErrorNote error={error} /></View>;
   if (!e) return <Loading />;
   const t = e.totals;
@@ -32,14 +34,6 @@ export default function Earnings() {
       setErr(x);
     } finally {
       setBusy(false);
-    }
-  }
-  async function stripeDashboard() {
-    try {
-      const r = await api<any>("/seller/payouts/dashboard", { method: "POST" });
-      await WebBrowser.openBrowserAsync(r.url);
-    } catch (x) {
-      setErr(x);
     }
   }
 
@@ -68,11 +62,14 @@ export default function Earnings() {
         </View>
         <T size={12} color={c.muted}>Money from an order is on hold until it's delivered, or {e.holdDays} days after it ships.</T>
         {e.payoutsBlockedReason ? (
-          <Notice>{e.payoutsBlockedReason}</Notice>
+          <>
+            <Notice>{e.payoutsBlockedReason}</Notice>
+            {e.payoutsMode === "stripe" && <Btn title="Set up payouts" icon="shield-checkmark-outline" onPress={() => router.push("/payouts")} />}
+          </>
         ) : (
           <>
             <Btn title={`Cash out ${formatMoney(t.availableCents)}`} icon="cash-outline" busy={busy} disabled={t.availableCents < e.minPayoutCents} onPress={cashOut} />
-            {e.stripeDashboard && <Btn title="Bank and payout settings" kind="ghost" icon="card-outline" onPress={stripeDashboard} />}
+            <Btn title="Payout settings" kind="ghost" icon="card-outline" onPress={() => router.push("/payouts")} />
             {e.payoutsMode === "test" && <T size={12} color={c.muted}>Test mode: no real money moves.</T>}
           </>
         )}
