@@ -1,8 +1,34 @@
 "use client";
 import { Suspense, useState } from "react";
+import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useApi } from "@/lib/hooks";
 import { Empty, Loading, ProductCard } from "@/components/ui";
+
+type Person = { id: string; handle: string; displayName: string; avatarUrl: string | null; isSeller: boolean; shopName: string | null; followerCount: number };
+
+/** People and sellers whose name, @username or shop name matches. Each opens their profile. */
+function People({ q }: { q: string }) {
+  const { data } = useApi<{ users: Person[] }>(q.trim() ? `/search/people?q=${encodeURIComponent(q)}&limit=12` : null);
+  if (!data?.users.length) return null;
+  return (
+    <div className="mb-6">
+      <h2 className="mb-3 font-display text-lg font-bold">People &amp; sellers</h2>
+      <div className="flex gap-3 overflow-x-auto pb-2">
+        {data.users.map((p) => (
+          <Link key={p.id} href={`/u/${p.handle}`} className="panel flex w-36 shrink-0 flex-col items-center gap-1 p-3 text-center">
+            <span className="grid h-14 w-14 place-items-center overflow-hidden rounded-full bg-line text-lg font-bold">
+              {p.avatarUrl ? <img src={p.avatarUrl} alt="" className="h-full w-full object-cover" /> : p.displayName.slice(0, 1).toUpperCase()}
+            </span>
+            <span className="w-full truncate text-sm font-semibold">{p.displayName}</span>
+            <span className="w-full truncate text-xs text-muted">@{p.handle}</span>
+            {p.isSeller && <span className="w-full truncate text-xs text-ai">{p.shopName ?? "Seller"}</span>}
+          </Link>
+        ))}
+      </div>
+    </div>
+  );
+}
 
 function Results() {
   const sp = useSearchParams();
@@ -45,6 +71,7 @@ function Results() {
         </label>
       </aside>
       <section>
+        {q && <People q={q} />}
         <h1 className="mb-4 font-display text-2xl font-bold">{q ? `Results for "${q}"` : "All products"} {data && <span className="text-base font-normal text-muted">({data.total})</span>}</h1>
         {loading ? <Loading /> : data?.items.length ? (
           <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
