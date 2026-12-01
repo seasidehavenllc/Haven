@@ -139,6 +139,38 @@ export async function connectAccountStatus(accountId: string) {
   return { detailsSubmitted: !!a.details_submitted, payoutsEnabled: !!a.payouts_enabled };
 }
 
+/** Create the Stripe Express account for an approved seller who doesn't have one yet. One per seller. */
+export async function createSellerConnectAccount(opts: { sellerId: string; userId: string; email: string; country?: string }) {
+  const acct = await stripe(
+    "accounts",
+    {
+      type: "express",
+      country: opts.country || "US",
+      email: opts.email,
+      "capabilities[transfers][requested]": "true",
+      "capabilities[card_payments][requested]": "true",
+      "metadata[userId]": opts.userId,
+      "metadata[sellerId]": opts.sellerId,
+    },
+    `connect-seller-${opts.sellerId}`,
+  );
+  return acct.id as string;
+}
+
+/** Everything the payout settings screen shows about a connected account. Never returns full bank details. */
+export async function connectAccountDetails(accountId: string) {
+  const a = await stripeGet(`accounts/${accountId}`);
+  const bank = a.external_accounts?.data?.[0];
+  return {
+    detailsSubmitted: !!a.details_submitted,
+    payoutsEnabled: !!a.payouts_enabled,
+    currentlyDue: (a.requirements?.currently_due ?? []) as string[],
+    pastDue: (a.requirements?.past_due ?? []) as string[],
+    disabledReason: (a.requirements?.disabled_reason ?? null) as string | null,
+    bank: bank ? { name: (bank.bank_name ?? bank.brand ?? "Bank") as string, last4: bank.last4 as string } : null,
+  };
+}
+
 /** Send a seller's earnings from the platform's Stripe balance to their connected account. */
 export async function transferToSeller(opts: { accountId: string; amountCents: number; currency: string; payoutId: string }) {
   const t = await stripe(

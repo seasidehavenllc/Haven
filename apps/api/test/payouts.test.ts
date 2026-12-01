@@ -96,4 +96,46 @@ describe("seller earnings and payouts", () => {
     // Test-provider orders don't count once real Stripe is on.
     expect(e.totals.grossCents).toBe(0);
   });
+
+  it("sets up payouts: test mode turns on at once; Stripe creates one account per seller and links to its form", async () => {
+    const t = await seller();
+    expect((await t.call("GET", "/seller/payouts/account")).json.status).toBe("not_started");
+    expect((await t.call("POST", "/seller/payouts/setup")).json).toMatchObject({ mode: "test", done: true });
+    expect((await t.call("GET", "/seller/payouts/account")).json.status).toBe("active");
+
+    const s = await seller();
+    env.STRIPE_SECRET_KEY = "sk_test_abc";
+    const calls: { url: string; body: string; key: string }[] = [];
+    vi.stubGlobal("fetch", async (url: string, init: any) => {
+      calls.push({ url, body: String(init?.body ?? ""), key: init?.headers?.["idempotency-key"] });
+      if (url.endsWith("/v1/accounts")) return Response.json({ id: "acct_new1" });
+      if (url.includes("/v1/accounts/acct_new1") && !init?.method) return Response.json({ details_submitted: false, payouts_enabled: false, requirements: { currently_due: ["individual.verification.document", "external_account"], past_due: [] } });
+      if (url.endsWith("/v1/account_links")) return Response.json({ url: "https://connect.stripe.com/setup/x" });
+      return new Response("nope", { status: 404 });
+    });
+    const r = await s.call("POST", "/seller/payouts/setup");
+    expect(r.json).toMatchObject({ mode: "stripe", done: false, url: "https://connect.stripe.com/setup/x" });
+    const created = calls.find((c) => c.url.endsWith("/v1/accounts"))!;
+    expect(created.key).toBe(`connect-seller-${s.sellerId}`);
+    expect(new URLSearchParams(created.body).get("email")).toBe(`${s.tag}@test.dev`);
+    // A second tap reuses the same account.
+    await s.call("POST", "/seller/payouts/setup");
+    expect(calls.filter((c) => c.url.endsWith("/v1/accounts"))).toHaveLength(1);
+    const st = (await s.call("GET", "/seller/payouts/account")).json;
+    expect(st).toMatchObject({ status: "incomplete", connected: true, payoutsEnabled: false });
+    expect(st.needs).toEqual(["Photo ID", "Bank account"]);
+    expect((await s.call("POST", "/seller/payouts")).status).toBe(409);
+  });
+
+  it("limits setup links per hour and cash-outs per day", async () => {
+    const s = await seller();
+    await prisma.auditLog.createMany({ data: Array.from({ length: 10 }, () => ({ actorId: s.userId, action: "seller.payouts.setup" })) });
+    expect((await s.call("POST", "/seller/payouts/setup")).status).toBe(429);
+
+    const { s: t } = await sellerWithSale();
+    await prisma.payout.createMany({ data: Array.from({ length: 3 }, () => ({ sellerId: t.sellerId, amountCents: 0, status: "FAILED" })) });
+    const r = await t.call("POST", "/seller/payouts");
+    expect(r.status).toBe(429);
+    expect(r.json.message).toMatch(/3 times a day/);
+  });
 });

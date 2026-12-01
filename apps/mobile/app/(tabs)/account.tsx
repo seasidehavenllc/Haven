@@ -109,6 +109,12 @@ function Profile() {
       <View style={{ borderRadius: 18, borderWidth: 1, borderColor: c.line, backgroundColor: c.card, overflow: "hidden" }}>
         <Row icon="notifications-outline" label="Notifications" onPress={() => router.push("/notifications")} />
         <Divider />
+        {me!.canSell && (
+          <>
+            <Row icon="wallet-outline" label="Payouts" onPress={() => router.push("/payouts")} />
+            <Divider />
+          </>
+        )}
         <Row icon="cart-outline" label="Cart" onPress={() => router.push("/cart")} />
         <Divider />
         <Row icon="shield-checkmark-outline" label="Privacy policy" onPress={() => WebBrowser.openBrowserAsync(`${SITE}/privacy`)} />

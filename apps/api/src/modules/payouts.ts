@@ -2,9 +2,10 @@ import type { FastifyInstance } from "fastify";
 import { prisma, type Tx } from "../db";
 import { requireSeller } from "../lib/auth";
 import { audit } from "../lib/audit";
-import { badRequest, conflict } from "../lib/errors";
+import { env } from "../env";
+import { badRequest, conflict, HttpError } from "../lib/errors";
 import { notify } from "../notify";
-import { connectAccountStatus, connectDashboardLink, payoutsMode, transferToSeller } from "../payments";
+import { connectAccountDetails, connectAccountStatus, connectDashboardLink, connectOnboardingLink, createSellerConnectAccount, payoutsMode, transferToSeller } from "../payments";
 
 /**
  * Seller earnings and payouts.
@@ -17,6 +18,12 @@ import { connectAccountStatus, connectDashboardLink, payoutsMode, transferToSell
  */
 export const HOLD_DAYS = 14;
 export const MIN_PAYOUT_CENTS = 100;
+/** Abuse limits: cash-outs per seller per day, and Stripe setup links per seller per hour. */
+export const MAX_PAYOUTS_PER_DAY = 3;
+export const MAX_SETUP_LINKS_PER_HOUR = 10;
+
+const tooMany = (msg: string) => new HttpError(429, "rate_limited", msg);
+const webOrigin = () => env.WEB_ORIGIN.split(",")[0]!.trim().replace(/\/+$/, "");
 
 const EARNING = ["PAID", "FULFILLING", "SHIPPED", "DELIVERED", "REFUNDED"] as const;
 /** Payouts that have left, or are leaving, the seller's balance. FAILED ones don't count. */
@@ -102,7 +109,7 @@ export async function payoutRoutes(app: FastifyInstance) {
   });
 
   /** Cash out the whole available balance now. */
-  app.post("/seller/payouts", async (req) => {
+  app.post("/seller/payouts", { config: { rateLimit: { max: 5, timeWindow: "1 minute" } } }, async (req) => {
     const { user, seller } = await requireSeller(req);
     const mode = payoutsMode();
     if (mode === "off") throw conflict("Payouts aren't connected on Haven yet.");
@@ -111,6 +118,8 @@ export async function payoutRoutes(app: FastifyInstance) {
     // The lock makes two taps at once pay out once: the second sees the first PROCESSING payout.
     const payout = await prisma.$transaction(async (tx) => {
       await lockPayouts(tx, seller.id);
+      const today = await tx.payout.count({ where: { sellerId: seller.id, createdAt: { gte: new Date(Date.now() - 86_400_000) } } });
+      if (today >= MAX_PAYOUTS_PER_DAY) throw tooMany(`You can cash out up to ${MAX_PAYOUTS_PER_DAY} times a day. Try again tomorrow.`);
       const { totals } = await sellerEarnings(tx, seller.id);
       if (totals.availableCents < MIN_PAYOUT_CENTS) throw badRequest(`You need at least ${usd(MIN_PAYOUT_CENTS)} available to cash out.`);
       const p = await tx.payout.create({ data: { sellerId: seller.id, amountCents: totals.availableCents, status: "PROCESSING" } });
@@ -136,10 +145,77 @@ export async function payoutRoutes(app: FastifyInstance) {
     return { id: done.id, amountCents: done.amountCents, status: done.status, createdAt: done.createdAt };
   });
 
+  /**
+   * Payout settings: whether the seller's Stripe account exists, is verified and can be paid,
+   * what Stripe still needs, and the last 4 of the bank. Stripe holds the identity, tax and bank details.
+   */
+  app.get("/seller/payouts/account", async (req) => {
+    const { seller } = await requireSeller(req);
+    const mode = payoutsMode();
+    const base = { mode, connected: !!seller.stripeAccountId, detailsSubmitted: false, payoutsEnabled: seller.payoutsEnabled, needs: [] as string[], disabledReason: null as string | null, bank: null as null | { name: string; last4: string } };
+    if (mode !== "stripe" || !seller.stripeAccountId) return { ...base, status: mode === "test" && seller.payoutsEnabled ? "active" : "not_started" };
+    const d = await connectAccountDetails(seller.stripeAccountId).catch(() => null);
+    if (!d) return { ...base, status: seller.payoutsEnabled ? "active" : "pending", error: "Couldn't reach Stripe. Try again in a minute." };
+    // Keep our copy in step with Stripe both ways: Stripe can switch payouts off if something needs checking.
+    if (d.payoutsEnabled !== seller.payoutsEnabled) await prisma.sellerAccount.update({ where: { id: seller.id }, data: { payoutsEnabled: d.payoutsEnabled } });
+    const needs = [...new Set([...d.pastDue, ...d.currentlyDue])].map(requirementLabel);
+    const status = d.payoutsEnabled && !needs.length ? "active" : !d.detailsSubmitted ? "incomplete" : needs.length ? "action_needed" : "pending";
+    return { ...base, ...d, needs: [...new Set(needs)], status };
+  });
+
+  /**
+   * Start, finish or update payout setup. Returns a one-time link to Stripe's hosted form, where the
+   * seller verifies their identity and adds a bank account in their own name. Haven creates the
+   * Stripe account itself, with the seller's own login email, and never accepts an account id from
+   * the app, so a seller can't attach someone else's Stripe account. One Stripe account per seller.
+   */
+  app.post("/seller/payouts/setup", { config: { rateLimit: { max: 5, timeWindow: "1 minute" } } }, async (req) => {
+    const { user, seller } = await requireSeller(req);
+    const mode = payoutsMode();
+    if (mode === "off") throw conflict("Payouts aren't connected on Haven yet.");
+    const recent = await prisma.auditLog.count({ where: { actorId: user.id, action: "seller.payouts.setup", createdAt: { gte: new Date(Date.now() - 3_600_000) } } });
+    if (recent >= MAX_SETUP_LINKS_PER_HOUR) throw tooMany("Too many tries. Wait an hour and try again.");
+    await audit(prisma, { actorId: user.id, action: "seller.payouts.setup", targetType: "seller", targetId: seller.id, ip: req.ip });
+
+    if (mode === "test") {
+      await prisma.sellerAccount.update({ where: { id: seller.id }, data: { stripeAccountId: seller.stripeAccountId ?? `acct_test_${seller.id}`, payoutsEnabled: true } });
+      return { mode, done: true };
+    }
+    let accountId = seller.stripeAccountId;
+    if (!accountId) {
+      // Reuse the account the seller started while applying, if it isn't attached to another shop.
+      const app = await prisma.sellerApplication.findUnique({ where: { userId: user.id }, select: { stripeAccountId: true } });
+      const fromApp = app?.stripeAccountId && !app.stripeAccountId.startsWith("acct_test_") ? app.stripeAccountId : null;
+      const taken = fromApp ? await prisma.sellerAccount.findUnique({ where: { stripeAccountId: fromApp } }) : null;
+      const u = await prisma.user.findUniqueOrThrow({ where: { id: user.id }, select: { email: true } });
+      accountId = fromApp && !taken ? fromApp : await createSellerConnectAccount({ sellerId: seller.id, userId: user.id, email: u.email });
+      await prisma.sellerAccount.update({ where: { id: seller.id }, data: { stripeAccountId: accountId } });
+    }
+    const d = await connectAccountDetails(accountId).catch(() => null);
+    // Set up and nothing due: changes to bank or tax info happen in Stripe's own dashboard.
+    if (d?.detailsSubmitted && !d.currentlyDue.length && !d.pastDue.length) return { mode, done: true, url: await connectDashboardLink(accountId) };
+    const web = webOrigin();
+    return { mode, done: false, url: await connectOnboardingLink(accountId, `${web}/settings/payouts?stripe=done`, `${web}/settings/payouts?stripe=retry`) };
+  });
+
   /** Sign-in link to the seller's Stripe Express dashboard: bank account, payout schedule, tax forms. */
   app.post("/seller/payouts/dashboard", async (req) => {
     const { seller } = await requireSeller(req);
     if (payoutsMode() !== "stripe" || !seller.stripeAccountId) throw conflict("Stripe payouts aren't set up for this shop.");
     return { url: await connectDashboardLink(seller.stripeAccountId) };
   });
+}
+
+/** Plain words for Stripe's requirement codes (individual.verification.document → "Photo ID"). */
+function requirementLabel(code: string) {
+  if (code.includes("verification.document") || code.includes("verification.additional_document")) return "Photo ID";
+  if (code.includes("external_account")) return "Bank account";
+  if (code.includes("ssn") || code.includes("id_number") || code.includes("tax_id")) return "Tax ID (SSN or EIN)";
+  if (code.includes("dob")) return "Date of birth";
+  if (code.includes("address")) return "Address";
+  if (code.includes("tos_acceptance")) return "Accept Stripe's terms";
+  if (code.includes("phone")) return "Phone number";
+  if (code.includes("business_profile")) return "Business details";
+  if (code.includes("first_name") || code.includes("last_name")) return "Legal name";
+  return "More details";
 }
