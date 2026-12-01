@@ -28,17 +28,18 @@ const featurePrices = [
   ["TRANSCRIPTION_MINUTE", 2, "minute"],
   ["TTS_CHARACTERS", 10, "1k characters"], // voice list prices run $0.015–0.06 per 1k chars
   ["AVATAR_MINUTE", 25, "minute"],
+  ["PRODUCT_PHOTO", 5, "photo"], // image models list at about $0.04 per photo
 ] as const;
 
 const plans = [
   { key: "starter", name: "Starter", tier: 0, monthlyPriceCents: 0, annualPriceCents: 0, monthlyCredits: 100, rolloverPercent: 0,
-    features: ["PRODUCT_SCAN", "LISTING_GENERATION", "PRICE_SUGGESTION"], limits: { maxAiAgents: 0 } },
+    features: ["PRODUCT_SCAN", "PRODUCT_PHOTO", "LISTING_GENERATION", "PRICE_SUGGESTION"], limits: { maxAiAgents: 0 } },
   { key: "pro", name: "Seller Pro", tier: 1, monthlyPriceCents: 2900, annualPriceCents: 29000, monthlyCredits: 2000, rolloverPercent: 0,
-    features: ["PRODUCT_SCAN", "LISTING_GENERATION", "PRICE_SUGGESTION", "COHOST_MINUTE", "TRANSCRIPTION_MINUTE", "TTS_CHARACTERS"], limits: { maxAiAgents: 0, TTS_CHARACTERS: { perCallMaxUnits: 5 } } },
+    features: ["PRODUCT_SCAN", "PRODUCT_PHOTO", "LISTING_GENERATION", "PRICE_SUGGESTION", "COHOST_MINUTE", "TRANSCRIPTION_MINUTE", "TTS_CHARACTERS"], limits: { maxAiAgents: 0, TTS_CHARACTERS: { perCallMaxUnits: 5 } } },
   { key: "business", name: "Business", tier: 2, monthlyPriceCents: 7900, annualPriceCents: 79000, monthlyCredits: 6000, rolloverPercent: 25,
-    features: ["PRODUCT_SCAN", "LISTING_GENERATION", "PRICE_SUGGESTION", "COHOST_MINUTE", "TRANSCRIPTION_MINUTE", "TTS_CHARACTERS", "AI_HOST_MINUTE", "AVATAR_MINUTE"], limits: { maxAiAgents: 1, AI_HOST_MINUTE: { perCallMaxUnits: 60 } } },
+    features: ["PRODUCT_SCAN", "PRODUCT_PHOTO", "LISTING_GENERATION", "PRICE_SUGGESTION", "COHOST_MINUTE", "TRANSCRIPTION_MINUTE", "TTS_CHARACTERS", "AI_HOST_MINUTE", "AVATAR_MINUTE"], limits: { maxAiAgents: 1, AI_HOST_MINUTE: { perCallMaxUnits: 60 } } },
   { key: "enterprise", name: "Enterprise", tier: 3, monthlyPriceCents: 19900, annualPriceCents: 199000, monthlyCredits: 18000, rolloverPercent: 50,
-    features: ["PRODUCT_SCAN", "LISTING_GENERATION", "PRICE_SUGGESTION", "COHOST_MINUTE", "TRANSCRIPTION_MINUTE", "TTS_CHARACTERS", "AI_HOST_MINUTE", "AVATAR_MINUTE"], limits: { maxAiAgents: 5, AI_HOST_MINUTE: { perCallMaxUnits: 240 } } },
+    features: ["PRODUCT_SCAN", "PRODUCT_PHOTO", "LISTING_GENERATION", "PRICE_SUGGESTION", "COHOST_MINUTE", "TRANSCRIPTION_MINUTE", "TTS_CHARACTERS", "AI_HOST_MINUTE", "AVATAR_MINUTE"], limits: { maxAiAgents: 5, AI_HOST_MINUTE: { perCallMaxUnits: 240 } } },
 ];
 
 const packs = [
@@ -84,6 +85,12 @@ async function main() {
   ] as const)
     await prisma.aiProvider.upsert({ where: { key }, update: {}, create: { key, name, adapter: key, credentialEnvVar: envVar, enabled: false } });
 
+  // Free-tier text/vision providers (models and routing further down).
+  for (const [key, name, envVar] of [
+    ["gemini", "Google Gemini", "GEMINI_API_KEY"],
+    ["groq", "Groq", "GROQ_API_KEY"],
+  ] as const)
+    await prisma.aiProvider.upsert({ where: { key }, update: {}, create: { key, name, adapter: key, credentialEnvVar: envVar, enabled: true } });
   // Voice, transcription and avatar models. Unit prices are list-price estimates in micro-dollars, so check
   // them against your provider contract in Admin → AI providers. Providers stay disabled until an admin
   // adds the key and turns them on.
@@ -92,6 +99,9 @@ async function main() {
     { provider: "openai-tts", modelId: "gpt-4o-mini-tts", capability: "TEXT_TO_SPEECH", unitCostMicros: 15_000, unitName: "1k characters", feature: "TTS_CHARACTERS", priority: 20 },
     { provider: "deepgram", modelId: "nova-3", capability: "SPEECH_TO_TEXT", unitCostMicros: 4_300, unitName: "minute", feature: "TRANSCRIPTION_MINUTE", priority: 10 },
     { provider: "heygen", modelId: "streaming-avatar", capability: "AVATAR_VIDEO", unitCostMicros: 100_000, unitName: "minute", feature: "AVATAR_MINUTE", priority: 10 },
+    // Studio product photos (background removed, studio backdrop). Runs once GEMINI_API_KEY or OPENAI_API_KEY is set.
+    { provider: "gemini", modelId: "gemini-2.5-flash-image", capability: "IMAGE_EDIT", unitCostMicros: 39_000, unitName: "image", feature: "PRODUCT_PHOTO", priority: 10 },
+    { provider: "openai", modelId: "gpt-image-1", capability: "IMAGE_EDIT", unitCostMicros: 42_000, unitName: "image", feature: "PRODUCT_PHOTO", priority: 20 },
   ];
   for (const u of unitModels) {
     const provider = await prisma.aiProvider.findUniqueOrThrow({ where: { key: u.provider } });
@@ -136,11 +146,6 @@ async function main() {
   // Free-tier text and vision providers. Each one only runs once its key is in the server's environment,
   // and AI_PROVIDER=gemini|groq|anthropic pins every text feature to one of them. Costs are 0 because the
   // free tiers bill nothing; enter paid prices in Admin → AI providers if you move a key to a paid plan.
-  for (const [key, name, envVar] of [
-    ["gemini", "Google Gemini", "GEMINI_API_KEY"],
-    ["groq", "Groq", "GROQ_API_KEY"],
-  ] as const)
-    await prisma.aiProvider.upsert({ where: { key }, update: {}, create: { key, name, adapter: key, credentialEnvVar: envVar, enabled: true } });
   const freeModels = [
     // Gemini reads photos, so it covers scan-to-sell as well as chat.
     { provider: "gemini", modelId: "gemini-3.8-flash", capability: "VISION_PRODUCT_ID", features: ["PRODUCT_SCAN"] },

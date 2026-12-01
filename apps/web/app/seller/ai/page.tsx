@@ -16,6 +16,7 @@ const FEATURE_LABEL: Record<string, string> = {
   TRANSCRIPTION_MINUTE: "Live transcription",
   TTS_CHARACTERS: "AI voice",
   AVATAR_MINUTE: "AI avatar video",
+  PRODUCT_PHOTO: "Studio product photo",
 };
 
 export default function SellerAi() {

@@ -10,6 +10,7 @@ import { AuctionCard, ChatOverlay, Hearts, PinnedComment, PinnedProductCard, app
 import { block, choose } from "@/lib/safety";
 import { Btn, Chip, ErrorNote, Field, Icon, Loading, ModeBadge, Money, Notice, T, friendlyError, minPrice, s, stock, useColors } from "@/components/ui";
 import { formatMoney } from "@haven/shared";
+import { liveVoiceAvailable, useVoiceSell } from "@/lib/voiceSell";
 
 const PRESETS = ["What's pinned and how many are left?", "Summarize the chat questions", "What should I show next?"];
 
@@ -37,6 +38,18 @@ export default function Studio() {
     toastTimer.current = setTimeout(() => setToast(null), 4000);
   };
   useEffect(() => () => clearTimeout(toastTimer.current), []);
+  const [voiceOn, setVoiceOn] = useState(liveVoiceAvailable);
+  useVoiceSell({
+    enabled: voiceOn && st?.status === "LIVE" && !!st?.video?.configured,
+    streamId: id,
+    camera,
+    aiOff: !!me?.seller?.aiDisabled,
+    onStatus: say,
+    onListed: (msg) => {
+      say(msg);
+      reload();
+    },
+  });
   useEffect(() => {
     if (st?.chat) setLines(st.chat.map((m: any) => ({ kind: "msg", m })));
   }, [st?.id]);
@@ -94,6 +107,11 @@ export default function Studio() {
             <T size={14} color={c.muted}>
               When you go live, your camera fills the screen with chat and hearts on top. Tap Sell item any time to snap a new item and say its price. It goes straight into your shop and onto the show for people to buy.
             </T>
+            {liveVoiceAvailable && (
+              <T size={14} color={c.muted}>
+                Hands-free: hold an item up to the camera and say "item sell", what it is, and the price, like "item sell, vintage denim jacket, 20 dollars". It's listed with a clean studio photo and pinned for viewers.
+              </T>
+            )}
             {st.video?.configured ? <T size={13} color={c.muted}>Your camera and microphone turn on when you go live.</T> : <Notice>Video isn't connected on this server (LiveKit keys needed). Viewers can still chat and buy.</Notice>}
             <Btn title="Go live" onPress={() => act("/start")} />
           </>
@@ -189,13 +207,25 @@ export default function Studio() {
           <ChatOverlay lines={lines} onLongPress={moderate} maxHeight={230} hostUserId={st.seller.userId} />
           {auction && <AuctionCard a={auction} product={auctionProduct} />}
           {pinned && <PinnedProductCard p={pinned} />}
-          <T size={11} color="#ffffff99">Press and hold a message to pin it, mute or block.</T>
+          <T size={11} color="#ffffff99">
+            {voiceOn && liveVoiceAvailable && st.status === "LIVE" && st.video?.configured ? 'Say "item sell" and the price to list what you\'re holding. ' : ""}Press and hold a message to pin it, mute or block.
+          </T>
         </View>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 10, paddingTop: 10, paddingBottom: insets.bottom + 10 }}>
           <Pressable onPress={() => setSheet("add")} style={{ flex: 1, flexDirection: "row", gap: 6, alignItems: "center", justifyContent: "center", backgroundColor: c.brand, borderRadius: 999, paddingVertical: 12 }}>
             <Icon name="add-circle" size={20} color="#fff" />
             <T size={15} weight="700" color="#fff">Sell item</T>
           </Pressable>
+          {liveVoiceAvailable && st.video?.configured && (
+            <Tool
+              icon={voiceOn ? "mic" : "mic-off"}
+              label={voiceOn ? "Voice on" : "Voice off"}
+              onPress={() => {
+                setVoiceOn((v) => !v);
+                say(voiceOn ? "Voice selling is off." : 'Voice selling is on. Hold an item up and say "item sell" and the price.');
+              }}
+            />
+          )}
           <Tool icon="list" label={`Items (${st.products.length})`} onPress={() => setSheet("items")} />
           {ai && <Tool icon="sparkles" label="AI" onPress={() => setSheet("ai")} />}
           <Tool icon={st.status === "LIVE" ? "pause" : "play"} label={st.status === "LIVE" ? "Pause" : "Resume"} onPress={() => act(st.status === "LIVE" ? "/pause" : "/resume")} />
@@ -274,6 +304,7 @@ function AddItem({ streamId, aiOff, camera, onDone }: { streamId: string; aiOff:
   const [said, setSaid] = useState("");
   const [qty, setQty] = useState(1);
   const [useAi, setUseAi] = useState(!aiOff);
+  const [studio, setStudio] = useState(!aiOff);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<any>(null);
 
@@ -306,6 +337,7 @@ function AddItem({ streamId, aiOff, camera, onDone }: { streamId: string; aiOff:
     fd.append("said", said);
     fd.append("quantity", String(qty));
     fd.append("ai", useAi ? "true" : "false");
+    fd.append("studio", studio && !aiOff ? "true" : "false");
     photos.forEach((p, i) => fd.append("photos", { uri: p.uri, name: p.fileName ?? `item-${i}.jpg`, type: p.mimeType ?? "image/jpeg" } as any));
     try {
       const r = await api(`/seller/streams/${streamId}/quick-list`, { form: fd });
@@ -356,6 +388,12 @@ function AddItem({ streamId, aiOff, camera, onDone }: { streamId: string; aiOff:
         <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
           <T size={14} style={{ flex: 1 }}>Let AI write the title and description from the photo (uses AI credits)</T>
           <Switch value={useAi} onValueChange={setUseAi} />
+        </View>
+      )}
+      {!aiOff && photos.length > 0 && (
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+          <T size={14} style={{ flex: 1 }}>Make a clean studio photo for the shop (removes your hands and background, uses AI credits)</T>
+          <Switch value={studio} onValueChange={setStudio} />
         </View>
       )}
       <ErrorNote error={err} />

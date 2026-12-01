@@ -15,6 +15,7 @@ export const AiCapabilities = [
   "SPEECH_TO_TEXT",
   "TEXT_TO_SPEECH",
   "AVATAR_VIDEO",
+  "IMAGE_EDIT",
   "TRANSLATION",
   "MODERATION",
   "EMBEDDINGS",
@@ -32,6 +33,7 @@ export const AiFeatures = [
   "TRANSCRIPTION_MINUTE",
   "TTS_CHARACTERS",
   "AVATAR_MINUTE",
+  "PRODUCT_PHOTO",
 ] as const;
 export type AiFeature = (typeof AiFeatures)[number];
 

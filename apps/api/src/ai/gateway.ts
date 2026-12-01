@@ -4,6 +4,7 @@ import { paymentRequired, notConfigured, HttpError } from "../lib/errors";
 import { emit } from "../realtime";
 import { textAdapters, ProviderError, type AdapterResult, type TextAdapter } from "./adapters";
 import { avatarAdapters, sttAdapters, ttsAdapters } from "./voice";
+import { imageAdapters } from "./image";
 import { creditBalance, creditsUsedSince, lockSeller } from "./ledger";
 
 export const FEATURE_CAPABILITY: Record<AiFeature, string> = {
@@ -16,6 +17,7 @@ export const FEATURE_CAPABILITY: Record<AiFeature, string> = {
   TRANSCRIPTION_MINUTE: "SPEECH_TO_TEXT",
   TTS_CHARACTERS: "TEXT_TO_SPEECH",
   AVATAR_MINUTE: "AVATAR_VIDEO",
+  PRODUCT_PHOTO: "IMAGE_EDIT",
 };
 
 export interface AiContext {
@@ -188,6 +190,7 @@ export function registryFor(feature: AiFeature): Record<string, any> {
   if (cap === "TEXT_TO_SPEECH") return ttsAdapters;
   if (cap === "SPEECH_TO_TEXT") return sttAdapters;
   if (cap === "AVATAR_VIDEO") return avatarAdapters;
+  if (cap === "IMAGE_EDIT") return imageAdapters;
   return textAdapters;
 }
 

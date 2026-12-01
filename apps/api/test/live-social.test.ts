@@ -1,6 +1,32 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { address, buyer, client, enableTestAi, getApp, multipart, PNG, product, seller, testAi } from "./helpers";
 import { priceFromSpeech } from "../src/modules/streams";
+import { parseSellCommand } from "@haven/shared";
+import { imageAdapters } from "../src/ai/image";
+import { ProviderError } from "../src/ai/adapters";
+import { prisma } from "../src/db";
+
+/** A stand-in image model: hands back a fixed PNG as the "studio photo", or fails on request. */
+const testImage = { fail: false, calls: 0, lastPrompt: "" };
+async function enableTestImageAi() {
+  imageAdapters.testai = {
+    id: "testai",
+    async edit(_k, req) {
+      testImage.calls++;
+      testImage.lastPrompt = req.prompt;
+      if (testImage.fail) throw new ProviderError("testai", "simulated outage", true);
+      return { output: { mime: "image/png", bytes: PNG }, inputTokens: 0, outputTokens: 0 };
+    },
+  };
+  const p = await prisma.aiProvider.upsert({ where: { key: "testai" }, update: { enabled: true }, create: { key: "testai", name: "Test AI", adapter: "testai", credentialEnvVar: "TEST_AI_KEY", enabled: true } });
+  const m = await prisma.aiProviderModel.upsert({
+    where: { providerId_modelId_capability: { providerId: p.id, modelId: "test-image", capability: "IMAGE_EDIT" } },
+    update: {},
+    create: { providerId: p.id, modelId: "test-image", capability: "IMAGE_EDIT", unitCostMicros: 40_000, unitName: "image" },
+  });
+  if (!(await prisma.aiRoutingRule.findFirst({ where: { feature: "PRODUCT_PHOTO", modelRefId: m.id } })))
+    await prisma.aiRoutingRule.create({ data: { feature: "PRODUCT_PHOTO", modelRefId: m.id, priority: 1, minPlanTier: 0 } });
+}
 
 async function liveShow() {
   const s = await seller();
@@ -131,6 +157,56 @@ describe("selling new items during a show", () => {
     expect(r.json.product.title).toBe("Leather wallet");
     expect(r.json.aiNote).toBeTruthy();
     expect((await quickList(s, id, { said: "Leather wallet" }, false)).status).toBe(400);
+  });
+
+  it("hears the hands-free \"item sell\" command and pulls out what it is and the price", () => {
+    expect(parseSellCommand("okay guys check this out item sell vintage Levi's jacket size medium $20")).toMatchObject({ said: "vintage Levi's jacket size medium $20", priceCents: 2000 });
+    expect(parseSellCommand("Item sell, 20")?.priceCents).toBe(2000);
+    expect(parseSellCommand("items sell Nike hoodie twenty five dollars")?.priceCents).toBe(2500);
+    expect(parseSellCommand("sell item a hundred bucks")?.priceCents).toBe(10000);
+    expect(parseSellCommand("item sell Pokemon cards")?.priceCents).toBeNull(); // still waiting for the price
+    expect(parseSellCommand("this item sells fast for $5")).toBeNull();
+    expect(parseSellCommand("I sell items every night for $5")).toBeNull();
+    // Two commands in one transcript: the latest one wins, and its position moves forward.
+    const a = parseSellCommand("item sell mug $5")!;
+    const b = parseSellCommand("item sell mug $5 and now item sell red scarf $12")!;
+    expect(b.said).toBe("red scarf $12");
+    expect(b.at).toBeGreaterThan(a.at);
+    expect([a.count, b.count]).toEqual([1, 2]);
+  });
+
+  it("makes a studio product photo for the shop and keeps the live photo as the second picture", async () => {
+    await enableTestImageAi();
+    const { s, id } = await liveShow();
+    testImage.fail = false;
+    const before = testImage.calls;
+    const r = await quickList(s, id, { said: "white mug $18", studio: "true" });
+    expect(r.status).toBe(200);
+    expect(testImage.calls).toBe(before + 1);
+    expect(testImage.lastPrompt).toMatch(/Remove the person, hands/);
+    expect(r.json.studioPhoto).toBe(true);
+    const media = r.json.product.media.sort((x: any, y: any) => x.position - y.position).map((m: any) => m.url);
+    expect(media).toHaveLength(2);
+    expect(media[0]).toContain("/studio/");
+    expect(media[1]).toContain("/scans/");
+    expect(r.json.product.variants[0].priceCents).toBe(1800);
+    const usage = await prisma.aiUsageRecord.findFirst({ where: { feature: "PRODUCT_PHOTO", streamId: id }, orderBy: { createdAt: "desc" } });
+    expect(usage?.status).toBe("SUCCEEDED");
+    expect(usage?.creditsCharged).toBe(5);
+  });
+
+  it("still lists the item with the live photo when the studio photo fails, and doesn't charge for it", async () => {
+    await enableTestImageAi();
+    const { s, id } = await liveShow();
+    testImage.fail = true;
+    const r = await quickList(s, id, { said: "white mug $18", studio: "true" });
+    testImage.fail = false;
+    expect(r.status).toBe(200);
+    expect(r.json.studioPhoto).toBe(false);
+    expect(r.json.product.media).toHaveLength(1);
+    expect(r.json.aiNote).toMatch(/live photo/);
+    const usage = await prisma.aiUsageRecord.findFirst({ where: { feature: "PRODUCT_PHOTO", streamId: id }, orderBy: { createdAt: "desc" } });
+    expect(usage?.status).toBe("FAILED");
   });
 
   it("only the host can add items to their show", async () => {
