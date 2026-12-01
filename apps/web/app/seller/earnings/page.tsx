@@ -32,14 +32,6 @@ export default function SellerEarnings() {
       setBusy(false);
     }
   }
-  async function stripeDashboard() {
-    try {
-      const r = await api<any>("/seller/payouts/dashboard", { method: "POST" });
-      window.open(r.url, "_blank", "noopener");
-    } catch (x) {
-      setErr(x);
-    }
-  }
 
   const canCashOut = e.canPayout && t.availableCents >= e.minPayoutCents;
   return (
@@ -65,14 +57,14 @@ export default function SellerEarnings() {
         {e.payoutsBlockedReason ? (
           <p className="rounded-xl border border-line px-3 py-2 text-sm text-muted">
             {e.payoutsBlockedReason}{" "}
-            {e.payoutsMode === "stripe" && !e.canPayout && <Link href="/sell" className="underline">Payout setup</Link>}
+            {e.payoutsMode === "stripe" && !e.canPayout && <Link href="/settings/payouts" className="underline">Set up payouts</Link>}
           </p>
         ) : (
           <div className="flex flex-wrap items-center gap-3">
             <button className="btn-primary" disabled={!canCashOut || busy} onClick={cashOut}>
               {busy ? "Sending…" : `Cash out ${formatMoney(t.availableCents)}`}
             </button>
-            {e.stripeDashboard && <button className="btn-ghost" onClick={stripeDashboard}>Bank and payout settings</button>}
+            <Link href="/settings/payouts" className="btn-ghost">Payout settings</Link>
             {e.payoutsMode === "test" && <span className="text-xs text-muted">Test mode: no real money moves.</span>}
           </div>
         )}

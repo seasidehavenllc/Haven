@@ -23,7 +23,7 @@ export default function AccountSettings() {
     <div className="mx-auto max-w-xl space-y-6">
       <h1 className="font-display text-3xl font-bold">Account</h1>
       <p className="text-sm text-muted">
-        Signed in as {me.user.email}. <Link href="/settings/notifications" className="underline">Notification settings</Link>
+        Signed in as {me.user.email}. <Link href="/settings/notifications" className="underline">Notification settings</Link>{me.canSell && (<>{" · "}<Link href="/settings/payouts" className="underline">Payouts</Link></>)}
       </p>
       <Blocked />
       <DeleteAccount hasPassword={me.user.hasPassword !== false} isSeller={!!me.seller} />

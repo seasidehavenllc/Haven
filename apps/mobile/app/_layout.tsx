@@ -54,6 +54,7 @@ function AppStack() {
         <Stack.Screen name="studio/[id]" options={{ title: "Studio" }} />
         <Stack.Screen name="notifications" options={{ title: "Notifications" }} />
         <Stack.Screen name="earnings" options={{ title: "Earnings" }} />
+        <Stack.Screen name="payouts" options={{ title: "Payouts" }} />
         <Stack.Screen name="auctions/index" options={{ title: "Auctions" }} />
         <Stack.Screen name="auctions/[id]" options={{ title: "Auction" }} />
         <Stack.Screen name="u/[handle]" options={{ title: "" }} />
