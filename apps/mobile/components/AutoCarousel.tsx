@@ -3,7 +3,7 @@ import { AppState, NativeScrollEvent, NativeSyntheticEvent, ScrollView, ScrollVi
 
 /**
  * A horizontal row that swipes itself one card at a time and loops forever. People can still drag it;
- * it pauses while they touch it and starts again a few seconds after they let go.
+ * it pauses while they touch it and eases back into auto-swiping about 6 seconds after they let go.
  * Every child must be `itemWidth` wide. If everything already fits on screen it just sits still.
  */
 export function AutoCarousel({ children, itemWidth, gap = 8, interval = 2600, inset = 16 }: {
@@ -52,7 +52,7 @@ export function AutoCarousel({ children, itemWidth, gap = 8, interval = 2600, in
 
   const onScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => { x.current = e.nativeEvent.contentOffset.x; };
   const pause = () => { held.current = true; };
-  const resume = () => { held.current = false; resumeAt.current = Date.now() + 4000; };
+  const resume = () => { held.current = false; resumeAt.current = Date.now() + 6000; };
 
   const all = moves ? [...items, ...items] : items;
   return (
@@ -65,6 +65,8 @@ export function AutoCarousel({ children, itemWidth, gap = 8, interval = 2600, in
       decelerationRate="fast"
       onScroll={onScroll}
       scrollEventThrottle={32}
+      onTouchStart={pause}
+      onTouchEnd={resume}
       onScrollBeginDrag={pause}
       onScrollEndDrag={resume}
       onMomentumScrollEnd={wrap}
