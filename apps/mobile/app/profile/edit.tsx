@@ -1,9 +1,11 @@
+import * as DocumentPicker from "expo-document-picker";
 import * as ImagePicker from "expo-image-picker";
 import { router } from "expo-router";
 import { useState } from "react";
 import { ActivityIndicator, Image, KeyboardAvoidingView, Platform, Pressable, ScrollView, View } from "react-native";
 import { api } from "@/lib/api";
 import { useMe } from "@/lib/hooks";
+import { choose } from "@/lib/safety";
 import { Avatar, Btn, ErrorNote, Field, Icon, T, useColors } from "@/components/ui";
 
 /** Edit your own profile: cover photo, profile photo, name, username and bio. Sellers also edit their shop details here. */
@@ -28,17 +30,40 @@ export default function EditProfile() {
   const [saving, setSaving] = useState(false);
   const [err, setErr] = useState<any>(null);
 
+  /** Tap on the photo or cover: Take photo / Choose from library / Choose file (plus Remove when one is set). */
   async function pick(key: "avatarUrl" | "coverUrl") {
     setErr(null);
-    const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (!perm.granted) return setErr({ message: "Photo access is off. Turn it on in Settings." });
-    const r = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], quality: 0.8, allowsEditing: true, aspect: key === "avatarUrl" ? [1, 1] : [3, 1] });
-    if (r.canceled) return;
-    const a = r.assets[0];
+    const what = key === "avatarUrl" ? "profile photo" : "cover photo";
+    const options = ["Take photo", "Choose from library", "Choose file"];
+    if (f[key]) options.push(`Remove ${what}`);
+    const i = await choose(f[key] ? `Change ${what}` : `Add ${what}`, options, f[key] ? 3 : undefined);
+    if (i < 0) return;
+    if (i === 3) return set({ [key]: null });
+
+    const crop = { mediaTypes: ["images"] as ImagePicker.MediaType[], quality: 0.8, allowsEditing: true, aspect: (key === "avatarUrl" ? [1, 1] : [3, 1]) as [number, number] };
+    let file: { uri: string; name?: string | null; type?: string | null } | null = null;
+    if (i === 0) {
+      const perm = await ImagePicker.requestCameraPermissionsAsync();
+      if (!perm.granted) return setErr({ message: "Camera access is off. Turn it on in Settings." });
+      const r = await ImagePicker.launchCameraAsync(crop);
+      if (r.canceled) return;
+      file = { uri: r.assets[0].uri, name: r.assets[0].fileName, type: r.assets[0].mimeType };
+    } else if (i === 1) {
+      const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (!perm.granted) return setErr({ message: "Photo access is off. Turn it on in Settings." });
+      const r = await ImagePicker.launchImageLibraryAsync(crop);
+      if (r.canceled) return;
+      file = { uri: r.assets[0].uri, name: r.assets[0].fileName, type: r.assets[0].mimeType };
+    } else {
+      const r = await DocumentPicker.getDocumentAsync({ type: "image/*", copyToCacheDirectory: true });
+      if (r.canceled) return;
+      file = { uri: r.assets[0].uri, name: r.assets[0].name, type: r.assets[0].mimeType };
+    }
+
     setUploading(key);
     try {
       const fd = new FormData();
-      fd.append("file", { uri: a.uri, name: a.fileName ?? `${key}.jpg`, type: a.mimeType ?? "image/jpeg" } as any);
+      fd.append("file", { uri: file.uri, name: file.name ?? `${key}.jpg`, type: file.type ?? "image/jpeg" } as any);
       set({ [key]: (await api<{ url: string }>("/uploads", { form: fd })).url });
     } catch (e) {
       setErr(e);
