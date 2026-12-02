@@ -69,6 +69,8 @@ function AppStack() {
         <Stack.Screen name="messages/[handle]" options={{ title: "" }} />
         <Stack.Screen name="video/[id]" options={{ title: "", headerTransparent: true }} />
         <Stack.Screen name="video/new" options={{ title: "Post a video" }} />
+        <Stack.Screen name="settings" options={{ title: "Settings" }} />
+        <Stack.Screen name="orders" options={{ title: "My orders" }} />
         <Stack.Screen name="delete-account" options={{ title: "Delete account" }} />
         <Stack.Screen name="admin" options={{ title: "Admin" }} />
       </Stack.Protected>
