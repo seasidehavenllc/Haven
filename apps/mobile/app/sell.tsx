@@ -13,7 +13,7 @@ type Photo = { uri: string; mimeType?: string | null; fileName?: string | null }
 
 export default function Sell() {
   const { me, ready, reload } = useMe();
-  // The app only shows the tabs to signed-in people (app/_layout.tsx).
+  // Only signed-in people can open this screen (app/_layout.tsx).
   if (!ready || !me) return <Loading />;
   // Selling and going live are for approved sellers only. Everyone else sees their application.
   if (me.canSell) return <SellerHome />;

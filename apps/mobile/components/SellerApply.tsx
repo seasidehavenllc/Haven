@@ -10,7 +10,7 @@ import { Btn, Chip, ErrorNote, Field, Loading, Notice, T, s, useColors } from "@
 export type SellStatus = { canSell: boolean; seller: { status: string } | null; application: any | null; payoutsMode: "stripe" | "test" | "off"; terms: { version: string; points: string[] } };
 
 /**
- * The Sell tab for anyone who isn't an approved seller yet: the application, or where it stands.
+ * The Sell screen for anyone who isn't an approved seller yet: the application, or where it stands.
  * Approval happens in the admin panel; the server blocks selling and going live until then.
  */
 export function SellerApply({ onApproved }: { onApproved: () => void }) {
@@ -49,7 +49,7 @@ function InReview({ app, onRefresh, refreshing }: { app: any; onRefresh: () => v
         <T weight="700">What happens next</T>
         <T size={13} color={c.muted}>• The Haven team checks your details and what you sell.</T>
         <T size={13} color={c.muted}>• If we need anything, we'll ask here and send you a notification.</T>
-        <T size={13} color={c.muted}>• Once you're approved, this tab turns into your seller studio: scan items, build your shop and go live.</T>
+        <T size={13} color={c.muted}>• Once you're approved, this screen turns into your seller studio: scan items, build your shop and go live.</T>
       </View>
       <T size={12} color={c.muted}>You can keep shopping in the meantime.</T>
     </ScrollView>

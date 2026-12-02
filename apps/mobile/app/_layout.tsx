@@ -50,6 +50,8 @@ function AppStack() {
         <Stack.Screen name="p/[id]" options={{ title: "" }} />
         <Stack.Screen name="live/[id]" options={{ title: "Live", headerShown: false, contentStyle: { backgroundColor: "#000" } }} />
         <Stack.Screen name="cart" options={{ title: "Cart" }} />
+        {/* Sell & go live (or the seller application) opens from the + button on Home, the side menu and your profile. */}
+        <Stack.Screen name="sell" options={{ title: "Sell" }} />
         <Stack.Screen name="scan/[id]" options={{ title: "Review listing" }} />
         <Stack.Screen name="studio/[id]" options={{ title: "Studio" }} />
         <Stack.Screen name="notifications" options={{ title: "Notifications" }} />
