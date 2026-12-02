@@ -1,12 +1,11 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { API_URL, api, saveTokens } from "@/lib/api";
+import { api, saveTokens } from "@/lib/api";
 import { ErrorNote } from "./ui";
 
 /**
- * Continue with Apple / Google / Facebook on the web. Facebook runs as a redirect through the API (the app
- * secret stays on the server); Apple and Google give us an ID token, which the API verifies. Each button only shows when the API says that provider is set up (and, for Apple and Google, this site
- * has its public client id). Nothing secret lives in the browser.
+ * Continue with Apple / Google on the web. The provider gives us an ID token, which the API verifies. Each button only shows when the API says that provider is set up and this site
+ * has its public client id. Nothing secret lives in the browser.
  */
 const GOOGLE_CLIENT_ID = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID;
 const APPLE_SERVICES_ID = process.env.NEXT_PUBLIC_APPLE_SERVICES_ID;
@@ -33,10 +32,10 @@ function loadScript(src: string) {
 
 const randomNonce = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("");
 
-export type Providers = { apple: boolean; google: boolean; facebook: boolean; phone: boolean };
+export type Providers = { apple: boolean; google: boolean; phone: boolean };
 
-export function SocialButtons({ providers, role, next, onDone }: { providers: Providers | null; role: "BUYER" | "SELLER"; next: string; onDone: (r: { created: boolean }) => void }) {
-  const on = providers ? { apple: providers.apple && !!APPLE_SERVICES_ID && !!APPLE_REDIRECT_URI, google: providers.google && !!GOOGLE_CLIENT_ID, facebook: providers.facebook } : null;
+export function SocialButtons({ providers, role, onDone }: { providers: Providers | null; role: "BUYER" | "SELLER"; onDone: (r: { created: boolean }) => void }) {
+  const on = providers ? { apple: providers.apple && !!APPLE_SERVICES_ID && !!APPLE_REDIRECT_URI, google: providers.google && !!GOOGLE_CLIENT_ID } : null;
   const [err, setErr] = useState<any>(null);
   const googleBox = useRef<HTMLDivElement>(null);
   const roleRef = useRef(role);
@@ -79,12 +78,7 @@ export function SocialButtons({ providers, role, next, onDone }: { providers: Pr
     }
   }
 
-  function facebook() {
-    const back = `${window.location.origin}${window.location.pathname}?${new URLSearchParams({ next })}`;
-    window.location.href = `${API_URL}/auth/facebook/start?${new URLSearchParams({ return: back, role: roleRef.current })}`;
-  }
-
-  if (!on || (!on.apple && !on.google && !on.facebook)) return null;
+  if (!on || (!on.apple && !on.google)) return null;
   return (
     <div className="space-y-2.5">
       <div className="flex items-center gap-3 pb-1 text-xs text-muted">
@@ -101,14 +95,6 @@ export function SocialButtons({ providers, role, next, onDone }: { providers: Pr
         </button>
       )}
       {on.google && <div ref={googleBox} className="flex justify-center" />}
-      {on.facebook && (
-        <button type="button" onClick={facebook} className="flex w-full items-center justify-center gap-2 rounded-full bg-[#1877F2] py-3 font-semibold text-white hover:brightness-110">
-          <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden fill="currentColor">
-            <path d="M24 12a12 12 0 1 0-13.9 11.9v-8.4H7.1V12h3V9.4c0-3 1.8-4.7 4.5-4.7 1.3 0 2.7.2 2.7.2v2.9h-1.5c-1.5 0-2 .9-2 1.9V12h3.4l-.5 3.5h-2.9v8.4A12 12 0 0 0 24 12z" />
-          </svg>
-          Continue with Facebook
-        </button>
-      )}
       <ErrorNote error={err} />
     </div>
   );

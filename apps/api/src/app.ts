@@ -30,7 +30,6 @@ import { videoProvider } from "./video";
 import { shippingRoutes } from "./modules/shipping";
 import { activeShippingProvider } from "./shipping";
 import { socialConfigured } from "./lib/social";
-import { facebookConfigured } from "./lib/facebook";
 import { phoneConfigured } from "./lib/phone";
 import { videoRoutes } from "./modules/videos";
 import { aiVoiceRoutes } from "./modules/aivoice";
@@ -94,7 +93,7 @@ export async function buildApp() {
     shipping: { configured: !!activeShippingProvider(), provider: activeShippingProvider()?.id ?? "manual", tracking: !!process.env.SHIPPING_WEBHOOK_TOKEN },
     push: { configured: true, provider: "expo" },
     email: { configured: !!process.env.RESEND_API_KEY && !!process.env.EMAIL_FROM },
-    socialSignIn: { apple: socialConfigured("apple"), google: socialConfigured("google"), facebook: facebookConfigured(), phone: phoneConfigured() },
+    socialSignIn: { apple: socialConfigured("apple"), google: socialConfigured("google"), phone: phoneConfigured() },
   }));
 
   await app.register(notificationRoutes);

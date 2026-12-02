@@ -12,7 +12,7 @@ type Step = "phone" | "code" | "profile" | "email" | "register";
 
 /**
  * The welcome screen: the first thing anyone sees before signing in. Phone first (we text a code), with
- * email and password, Apple, Google and Facebook as the other ways in. A new phone number finishes with
+ * email and password, Apple and Google as the other ways in. A new phone number finishes with
  * a name and email. Signing in opens the tabs (see the protected stack in app/_layout.tsx).
  */
 export default function Login() {
@@ -35,7 +35,7 @@ export default function Login() {
         // No texting set up on the server yet: start on email.
         if (!p.phone) setStep((s) => (s === "phone" ? "email" : s));
       })
-      .catch(() => setProviders({ apple: false, google: false, facebook: false, phone: false }));
+      .catch(() => setProviders({ apple: false, google: false, phone: false }));
   }, []);
 
   const go = (s: Step) => {

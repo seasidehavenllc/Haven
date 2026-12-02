@@ -61,4 +61,4 @@ Every integration below is built as an adapter. Without its env var the feature 
 | Production media storage | `STORAGE_DRIVER=s3` and `S3_*`, `CDN_BASE_URL` |
 | Transcription, AI voice, AI avatar (Phase 2) | `DEEPGRAM_API_KEY`, `ELEVENLABS_API_KEY`, `HEYGEN_API_KEY` |
 | Shipping labels (Phase 2) | `SHIPPO_API_KEY` or `EASYPOST_API_KEY` |
-| Sign in with Apple / Google / Facebook / phone code, push, email (Phase 2) | `APPLE_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_ID`, `FACEBOOK_APP_ID`, `FACEBOOK_APP_SECRET`, `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_VERIFY_SERVICE_SID`, `EXPO_ACCESS_TOKEN`, `RESEND_API_KEY` |
+| Sign in with Apple / Google / phone code, push, email (Phase 2) | `APPLE_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_ID`, `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_VERIFY_SERVICE_SID`, `EXPO_ACCESS_TOKEN`, `RESEND_API_KEY` |

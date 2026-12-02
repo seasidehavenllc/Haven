@@ -2,12 +2,10 @@ import type { FastifyInstance } from "fastify";
 import { LoginInput, RegisterInput } from "@haven/shared";
 import { prisma } from "../db";
 import { hashPassword, issueSession, requireUser, sha256, verifyPassword, signAccessToken } from "../lib/auth";
-import { HttpError, badRequest, conflict, unauthorized } from "../lib/errors";
+import { badRequest, conflict, unauthorized } from "../lib/errors";
 import { normalizePhone, phoneConfigured, smsCodes } from "../lib/phone";
-import { facebook, facebookConfigured, facebookDialogUrl } from "../lib/facebook";
-import { env, isProd } from "../env";
+import { env } from "../env";
 import { SignJWT, jwtVerify } from "jose";
-import { randomUUID } from "node:crypto";
 import { socialConfigured, verifySocialToken } from "../lib/social";
 import { z } from "zod";
 import { parse } from "../lib/validate";
@@ -182,72 +180,9 @@ export async function authRoutes(app: FastifyInstance) {
     return { user: publicUser(user), created: true, ...tokens };
   });
 
-  // ── Facebook: a server-run web sign-in. The app or site opens /start; we hand back a one-time ticket. ──
-
-  const fbRedirect = () => `${env.PUBLIC_API_URL.replace(/\/+$/, "")}/auth/facebook/callback`;
-  /** Only send people back to the Haven app or the Haven website. */
-  const allowedReturn = (url: string) => {
-    if (/^haven:\/\//.test(url)) return true;
-    if (!isProd && /^exp:\/\//.test(url)) return true;
-    try {
-      const origin = new URL(url).origin;
-      return env.WEB_ORIGIN.split(",").some((o) => o.trim().replace(/\/+$/, "") === origin);
-    } catch {
-      return false;
-    }
-  };
-  const withParams = (url: string, params: Record<string, string>) => `${url}${url.includes("?") ? "&" : "?"}${new URLSearchParams(params)}`;
-
-  app.get("/auth/facebook/start", async (req, reply) => {
-    const q = parse(z.object({ return: z.string().max(500), role: z.enum(["BUYER", "SELLER"]).default("BUYER") }), req.query);
-    if (!allowedReturn(q.return)) throw badRequest("Unknown return address");
-    facebook();
-    const state = await signTicket({ purpose: "fb-state", ret: q.return, role: q.role }, "10m");
-    return reply.redirect(facebookDialogUrl(fbRedirect(), state));
-  });
-
-  app.get("/auth/facebook/callback", async (req, reply) => {
-    const q = (req.query ?? {}) as { code?: string; state?: string; error?: string };
-    let ret: string;
-    let role: "BUYER" | "SELLER";
-    try {
-      const st = await readTicket(String(q.state ?? ""), "fb-state");
-      ret = String(st.ret);
-      role = st.role === "SELLER" ? "SELLER" : "BUYER";
-      if (!allowedReturn(ret)) throw new Error("bad return");
-    } catch {
-      throw badRequest("This sign-in link has expired. Go back to Haven and try again.");
-    }
-    // Pressing Cancel on Facebook's page.
-    if (!q.code) return reply.redirect(withParams(ret, { fb_error: q.error === "access_denied" ? "cancelled" : "Facebook sign-in didn't finish." }));
-    try {
-      const p = await facebook().profileFromCode(q.code, fbRedirect());
-      // Facebook only shares an email the person has confirmed with them.
-      const { user, created } = await signInWithIdentity({ provider: "facebook", sub: p.id, email: p.email, emailVerified: !!p.email, name: p.name, picture: p.picture }, role, req.ip);
-      const ticket = await signTicket({ purpose: "fb-login", uid: user.id, created }, "3m", randomUUID());
-      return reply.redirect(withParams(ret, { fb_ticket: ticket }));
-    } catch (e: any) {
-      return reply.redirect(withParams(ret, { fb_error: e instanceof HttpError ? e.message : "Facebook sign-in didn't finish." }));
-    }
-  });
-
-  app.post("/auth/facebook/finish", strict, async (req) => {
-    const { ticket } = parse(z.object({ ticket: z.string().min(20).max(2000) }), req.body);
-    const t = await readTicket(ticket, "fb-login");
-    // One use only.
-    if (!t.jti || usedTickets.has(t.jti)) throw unauthorized("This sign-in was already used. Please try again.");
-    usedTickets.set(t.jti, Date.now() + 5 * 60_000);
-    for (const [k, exp] of usedTickets) if (exp < Date.now()) usedTickets.delete(k);
-    const user = await prisma.user.findUniqueOrThrow({ where: { id: String(t.uid) } });
-    if (user.status !== "ACTIVE") throw unauthorized("This account is not active");
-    const tokens = await issueSession(user.id, { ua: req.headers["user-agent"], ip: req.ip });
-    return { user: publicUser(user), created: !!t.created, ...tokens };
-  });
-
   app.get("/auth/providers", async () => ({
     apple: socialConfigured("apple"),
     google: socialConfigured("google"),
-    facebook: facebookConfigured(),
     phone: phoneConfigured(),
   }));
 
@@ -260,9 +195,8 @@ export async function authRoutes(app: FastifyInstance) {
 }
 
 const ticketKey = new TextEncoder().encode(env.JWT_SECRET);
-const usedTickets = new Map<string, number>();
 
-/** Short-lived signed notes between sign-in steps (a verified phone number, a Facebook result). */
+/** Short-lived signed notes between sign-in steps (a verified phone number). */
 function signTicket(claims: Record<string, unknown>, ttl: string, jti?: string) {
   const j = new SignJWT(claims).setProtectedHeader({ alg: "HS256" }).setIssuedAt().setExpirationTime(ttl).setAudience("haven-auth-ticket");
   return (jti ? j.setJti(jti) : j).sign(ticketKey);
@@ -278,7 +212,7 @@ async function readTicket(token: string, purpose: string) {
 }
 
 type Identity = { provider: string; sub: string; email: string | null; emailVerified: boolean; name: string | null; picture: string | null };
-const providerName = (p: string) => ({ apple: "Apple", google: "Google", facebook: "Facebook" })[p] ?? p;
+const providerName = (p: string) => ({ apple: "Apple", google: "Google" })[p] ?? p;
 
 /** Sign in the account linked to this provider identity, link it by verified email, or create one. */
 async function signInWithIdentity(id: Identity, role: "BUYER" | "SELLER", ip: string) {

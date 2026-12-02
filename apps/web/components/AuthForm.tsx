@@ -10,8 +10,7 @@ import { SocialButtons, type Providers } from "./SocialButtons";
 type Step = "phone" | "code" | "profile" | "email" | "register";
 
 /**
- * The welcome / sign-in screen. Phone first (we text a code), with email and password, Apple, Google and
- * Facebook as the other ways in. A new phone number finishes with a name and email.
+ * The welcome / sign-in screen. Phone first (we text a code), with email and password, Apple and Google as the other ways in. A new phone number finishes with a name and email.
  */
 export function AuthForm({ mode }: { mode: "login" | "register" }) {
   const router = useRouter();
@@ -33,7 +32,7 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
         setProviders(p);
         if (!p.phone) setStep((s) => (s === "phone" ? "email" : s));
       })
-      .catch(() => setProviders({ apple: false, google: false, facebook: false, phone: false }));
+      .catch(() => setProviders({ apple: false, google: false, phone: false }));
   }, []);
 
   const done = (r: { created?: boolean }) => {
@@ -42,17 +41,6 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
     } catch {}
     router.push(r.created && form.role === "SELLER" ? "/sell" : next);
   };
-
-  // Coming back from Facebook's sign-in page.
-  useEffect(() => {
-    const t = params.get("fb_ticket");
-    const e = params.get("fb_error");
-    if (e && e !== "cancelled") setErr(new Error(e));
-    if (!t) return;
-    api<any>("/auth/facebook/finish", { body: { ticket: t } })
-      .then((r) => (saveTokens(r), done(r)))
-      .catch(setErr);
-  }, []);
 
   const go = (s: Step) => {
     setErr(null);
@@ -250,7 +238,7 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
 
         {step !== "code" && step !== "profile" && (
           <div className="mt-5">
-            <SocialButtons providers={providers} role={form.role as "BUYER" | "SELLER"} next={next} onDone={done} />
+            <SocialButtons providers={providers} role={form.role as "BUYER" | "SELLER"} onDone={done} />
           </div>
         )}
 
