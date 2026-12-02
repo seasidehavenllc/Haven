@@ -33,7 +33,7 @@ export default function Assistant() {
   return (
     <div className="mx-auto max-w-4xl space-y-6">
       <div>
-        <h1 className="font-display text-3xl font-bold">
+        <h1 className="font-display text-2xl font-bold sm:text-3xl">
           Ask <span className="text-ai">AI</span>
         </h1>
         <p className="text-sm text-muted">Searches real listings, prices and stock on this marketplace. It won't make up products or deals.</p>

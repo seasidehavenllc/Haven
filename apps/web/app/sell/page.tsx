@@ -124,7 +124,7 @@ function ApplicationForm({ status, returnedFromStripe, onChange }: { status: Sta
   return (
     <div className="mx-auto max-w-2xl space-y-6">
       <div className="space-y-2">
-        <h1 className="font-display text-3xl font-bold">Apply to sell on Haven</h1>
+        <h1 className="font-display text-2xl font-bold sm:text-3xl">Apply to sell on Haven</h1>
         <p className="text-sm text-muted">Anyone can shop. To list items and sell on live shows, tell us about you and what you sell. Our team reviews every application, usually within 1 to 2 business days.</p>
       </div>
       {a?.status === "NEEDS_INFO" && (

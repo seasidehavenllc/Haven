@@ -1,6 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useApi } from "@/lib/hooks";
+import { PageHeader } from "@/components/layout";
 import { Countdown } from "@/components/Countdown";
 import { Empty, Loading, Money } from "@/components/ui";
 
@@ -9,9 +10,9 @@ export default function Auctions() {
   if (loading) return <Loading />;
   return (
     <div>
-      <h1 className="mb-4 font-display text-3xl font-bold">Auctions</h1>
+      <PageHeader title="Auctions" subtitle="Bid on one-of-a-kind finds. The highest bid when the clock runs out wins." />
       {data?.length ? (
-        <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:gap-4 lg:grid-cols-5">
           {data.map((a) => (
             <Link key={a.id} href={`/auctions/${a.id}`} className="panel block overflow-hidden">
               <div className="aspect-square bg-line">{a.product.media[0] && <img src={a.product.media[0].url} alt="" className="h-full w-full object-cover" />}</div>

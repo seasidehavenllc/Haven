@@ -48,7 +48,7 @@ export default function NotificationSettings() {
 
   return (
     <div className="mx-auto max-w-xl space-y-4">
-      <h1 className="font-display text-3xl font-bold">Notification settings</h1>
+      <h1 className="font-display text-2xl font-bold sm:text-3xl">Notification settings</h1>
       <p className="text-sm text-muted">Your in-app inbox always keeps order, payment and moderation notices. These settings control everything else.</p>
       <section className="panel divide-y divide-line px-4">
         <Toggle label="Push notifications" hint="On phones where you've installed the Haven app and allowed notifications." on={p.push} onChange={(v) => save({ ...p, push: v })} />

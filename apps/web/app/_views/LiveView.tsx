@@ -85,7 +85,7 @@ export default function LiveViewer({ params }: { params: Promise<{ id: string }>
           <div className="absolute inset-0 grid place-items-center p-6 text-center">
             {s.status === "SCHEDULED" ? (
               <div>
-                <div className="font-display text-2xl font-bold">Starts {s.scheduledFor ? new Date(s.scheduledFor).toLocaleString() : "soon"}</div>
+                <div className="font-display text-xl font-bold sm:text-2xl">Starts {s.scheduledFor ? new Date(s.scheduledFor).toLocaleString([], { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "soon"}</div>
                 {me && (
                   <button
                     className={`btn mt-3 ${s.followingHost || s.remindMe ? "bg-paper text-ink" : "bg-brand text-white"}`}

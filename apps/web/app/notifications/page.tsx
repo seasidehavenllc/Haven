@@ -38,7 +38,7 @@ export default function Notifications() {
   return (
     <div className="mx-auto max-w-2xl space-y-4">
       <div className="flex items-center justify-between">
-        <h1 className="font-display text-3xl font-bold">Notifications</h1>
+        <h1 className="font-display text-2xl font-bold sm:text-3xl">Notifications</h1>
         <Link href="/settings/notifications" className="btn-ghost text-sm">Settings</Link>
       </div>
       <ErrorNote error={error} />

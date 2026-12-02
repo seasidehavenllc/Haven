@@ -36,18 +36,18 @@ export default function AuctionPage({ params }: { params: Promise<{ id: string }
     <div className="grid gap-8 md:grid-cols-2">
       <div className="aspect-square overflow-hidden rounded-3xl bg-line">{a.product.media[0] && <img src={a.product.media[0].url} alt="" className="h-full w-full object-cover" />}</div>
       <div className="space-y-4">
-        <h1 className="font-display text-3xl font-bold">{a.product.title}</h1>
+        <h1 className="font-display text-2xl font-bold sm:text-3xl">{a.product.title}</h1>
         <div className="panel grid grid-cols-2 gap-4 p-4">
           <div>
             <div className="label">{a.currentPriceCents == null ? "Starting bid" : "High bid"}</div>
-            <div className="font-display text-3xl font-bold">
+            <div className="font-display text-2xl font-bold sm:text-3xl">
               <Money cents={a.currentPriceCents ?? a.startingPriceCents} />
             </div>
             {leading && <div className="text-xs text-muted">by @{leading.bidder.handle}</div>}
           </div>
           <div>
             <div className="label">{ended ? "Status" : "Time left"}</div>
-            <div className="font-display text-3xl font-bold">{ended ? "Ended" : <Countdown to={a.endsAt} skewMs={skew} />}</div>
+            <div className="font-display text-2xl font-bold sm:text-3xl">{ended ? "Ended" : <Countdown to={a.endsAt} skewMs={skew} />}</div>
             {a.hasReserve && <div className="text-xs text-muted">{a.reserveMet ? "Reserve met" : "Reserve not met"}</div>}
           </div>
         </div>

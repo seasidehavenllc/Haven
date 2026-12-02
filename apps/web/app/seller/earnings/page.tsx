@@ -36,13 +36,13 @@ export default function SellerEarnings() {
   const canCashOut = e.canPayout && t.availableCents >= e.minPayoutCents;
   return (
     <div className="max-w-3xl space-y-6">
-      <h1 className="font-display text-3xl font-bold">Earnings</h1>
+      <h1 className="font-display text-2xl font-bold sm:text-3xl">Earnings</h1>
 
       <section className="panel space-y-4 p-5">
         <div className="grid gap-4 sm:grid-cols-3">
           <div>
             <div className="text-sm text-muted">Available to cash out</div>
-            <div className="font-display text-3xl font-bold">{formatMoney(t.availableCents)}</div>
+            <div className="font-display text-2xl font-bold sm:text-3xl">{formatMoney(t.availableCents)}</div>
           </div>
           <div>
             <div className="text-sm text-muted">On hold</div>

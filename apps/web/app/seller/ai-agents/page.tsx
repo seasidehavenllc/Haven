@@ -46,7 +46,7 @@ export default function AiAgents() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="font-display text-3xl font-bold">AI salespeople</h1>
+        <h1 className="font-display text-2xl font-bold sm:text-3xl">AI salespeople</h1>
         <p className="mt-1 max-w-2xl text-sm text-muted">
           An AI salesperson can host a show for you or speak as your co-host. Viewers always see that it's AI. It only uses your real catalog, stock and policies, and every word it says is billed to your AI credits and kept in the show's AI log.
         </p>

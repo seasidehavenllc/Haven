@@ -68,7 +68,7 @@ export default function ProductPage({ params }: { params: Promise<{ id: string }
           )}
           <div>
             <div className="flex items-start gap-2">
-              <h1 className="min-w-0 flex-1 font-display text-3xl font-bold">{p.title}</h1>
+              <h1 className="min-w-0 flex-1 font-display text-2xl font-bold sm:text-3xl">{p.title}</h1>
               {me && me.seller?.id !== p.sellerId && <SafetyMenu target="product" targetId={p.id} what="this listing" />}
             </div>
             <div className="mt-1 text-sm text-muted">
@@ -84,7 +84,7 @@ export default function ProductPage({ params }: { params: Promise<{ id: string }
               )}
             </div>
           </div>
-          <div className="font-display text-3xl font-bold">
+          <div className="font-display text-2xl font-bold sm:text-3xl">
             <Money cents={v.priceCents} />
           </div>
           {p.variants.length > 1 && (

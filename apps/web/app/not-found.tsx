@@ -51,7 +51,7 @@ export default function NotFound() {
   }
   return (
     <div className="mx-auto max-w-md py-20 text-center">
-      <h1 className="font-display text-3xl font-bold">Page not found</h1>
+      <h1 className="font-display text-2xl font-bold sm:text-3xl">Page not found</h1>
       <p className="mt-2 text-muted">That link doesn't go anywhere on Haven.</p>
       <Link href="/" className="btn-primary mt-6 inline-flex">
         Back to the shop

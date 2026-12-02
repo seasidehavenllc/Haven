@@ -10,7 +10,7 @@ export default function Orders() {
   if (error) return <ErrorNote error={error} />;
   return (
     <div className="mx-auto max-w-3xl space-y-4">
-      <h1 className="font-display text-3xl font-bold">Your orders</h1>
+      <h1 className="font-display text-2xl font-bold sm:text-3xl">Your orders</h1>
       {!data?.length && <Empty title="No orders yet" />}
       {data?.map((o) => (
         <div key={o.id} className="panel p-4 text-sm">

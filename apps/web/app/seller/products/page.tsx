@@ -16,7 +16,7 @@ export default function SellerProducts() {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h1 className="font-display text-3xl font-bold">Products</h1>
+        <h1 className="font-display text-2xl font-bold sm:text-3xl">Products</h1>
         <div className="flex gap-2">
           <Link href="/seller/scan" className="btn-primary">
             📷 Scan

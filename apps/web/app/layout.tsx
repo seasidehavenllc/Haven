@@ -24,9 +24,10 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           </div>
         )}
         <Nav />
-        <main className="mx-auto max-w-7xl px-4 pb-16 pt-6">{children}</main>
-        <footer className="border-t border-line">
-          <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-x-5 gap-y-2 px-4 py-6 text-xs text-muted">
+        {/* Phones leave room for the bottom tab bar; the footer links live in the side menu there. */}
+        <main className="mx-auto max-w-7xl px-4 pb-28 pt-4 md:px-6 md:pt-6 lg:pb-16 lg:pt-8">{children}</main>
+        <footer className="hidden border-t border-line lg:block">
+          <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-x-5 gap-y-2 px-6 py-6 text-xs text-muted">
             <span>© {new Date().getFullYear()} Seaside Haven LLC</span>
             <Link href="/privacy" className="hover:text-ink">Privacy</Link>
             <Link href="/terms" className="hover:text-ink">Terms</Link>

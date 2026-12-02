@@ -28,7 +28,7 @@ export default function CartPage() {
     const needsCard = !!done.clientSecret && !paid;
     return (
       <div className="mx-auto max-w-lg space-y-4 text-center">
-        <h1 className="font-display text-3xl font-bold">{needsCard ? "Pay for your order" : paid ? "Payment received" : "Order placed"}</h1>
+        <h1 className="font-display text-2xl font-bold sm:text-3xl">{needsCard ? "Pay for your order" : paid ? "Payment received" : "Order placed"}</h1>
         {done.orders[0]?.isTest && <p className="rounded-xl bg-warn/10 p-2 text-sm text-warn">Test payment: no real money moved. Stripe isn't connected on this server.</p>}
         {needsCard && pk && caps.data?.payments.liveMode === false && <p className="rounded-xl bg-warn/10 p-2 text-sm text-warn">Stripe test mode: use card 4242 4242 4242 4242, any future date and any CVC. No real money moves.</p>}
         {needsCard && pk && (
@@ -52,9 +52,9 @@ export default function CartPage() {
   const setQty = (variantId: string, quantity: number) =>
     quantity >= 1 && api("/cart/items", { body: { variantId, quantity } }).then(reload, setErr);
   return (
-    <div className="grid gap-8 md:grid-cols-[1fr_380px]">
-      <section>
-        <h1 className="mb-4 font-display text-3xl font-bold">Cart</h1>
+    <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_380px] lg:gap-8">
+      <section className="min-w-0">
+        <h1 className="mb-4 font-display text-2xl font-bold sm:text-3xl">Cart</h1>
         {!items.length ? (
           <Empty title="Your cart is empty">
             <Link href="/" className="underline">
@@ -64,17 +64,25 @@ export default function CartPage() {
         ) : (
           <div className="divide-y divide-line rounded-2xl border border-line bg-card">
             {items.map((i: any) => (
-              <div key={i.id} className="flex items-center gap-3 p-3">
-                <div className="h-16 w-16 overflow-hidden rounded-xl bg-line">{i.variant.product.media[0] && <img src={i.variant.product.media[0].url} alt="" className="h-full w-full object-cover" />}</div>
-                <div className="flex-1 text-sm">
-                  <Link href={`/p/${i.variant.product.id}`} className="font-medium">
-                    {i.variant.product.title}
-                  </Link>
-                  <div className="flex items-center gap-2 text-muted">
-                    {i.variant.name} ·
-                    <input aria-label="Quantity" className="input w-20 px-2 py-1" type="number" min={1} defaultValue={i.quantity} key={i.quantity} onBlur={(e) => Number(e.target.value) !== i.quantity && setQty(i.variantId, Number(e.target.value))} />
-                    {i.variant.quantity < i.quantity && <span className="text-live">only {i.variant.quantity} left</span>}
+              <div key={i.id} className="flex gap-3 p-3 sm:p-4">
+                <Link href={`/p/${i.variant.product.id}`} className="h-20 w-20 shrink-0 overflow-hidden rounded-xl bg-line">
+                  {i.variant.product.media[0] && <img src={i.variant.product.media[0].url} alt="" className="h-full w-full object-cover" />}
+                </Link>
+                <div className="min-w-0 flex-1 text-sm">
+                  <div className="flex items-start justify-between gap-3">
+                    <Link href={`/p/${i.variant.product.id}`} className="line-clamp-2 font-semibold hover:underline">
+                      {i.variant.product.title}
+                    </Link>
+                    <div className="shrink-0 text-right font-semibold">
+                      {lineOf(i.variantId)?.percentOff > 0 && (
+                        <s className="block text-xs font-normal text-muted">
+                          <Money cents={i.variant.priceCents * i.quantity} />
+                        </s>
+                      )}
+                      <Money cents={(lineOf(i.variantId)?.unitPriceCents ?? i.variant.priceCents) * i.quantity} />
+                    </div>
                   </div>
+                  <div className="text-xs text-muted">{i.variant.name}</div>
                   {lineOf(i.variantId)?.percentOff > 0 && (
                     <div className="text-xs text-ok">
                       Bulk price {lineOf(i.variantId).percentOff}% off: <Money cents={lineOf(i.variantId).unitPriceCents} /> each
@@ -85,18 +93,17 @@ export default function CartPage() {
                       Order {lineOf(i.variantId).nextTier.minQty}+ in total for {lineOf(i.variantId).nextTier.percentOff}% off
                     </div>
                   )}
+                  <div className="mt-2 flex items-center gap-3">
+                    <label className="flex items-center gap-2 text-xs text-muted">
+                      Qty
+                      <input aria-label="Quantity" className="input w-16 px-2 py-1" type="number" min={1} defaultValue={i.quantity} key={i.quantity} onBlur={(e) => Number(e.target.value) !== i.quantity && setQty(i.variantId, Number(e.target.value))} />
+                    </label>
+                    {i.variant.quantity < i.quantity && <span className="text-xs text-live">only {i.variant.quantity} left</span>}
+                    <button className="ml-auto text-xs font-semibold text-muted hover:text-live" onClick={() => api(`/cart/items/${i.variantId}`, { method: "DELETE" }).then(reload)}>
+                      Remove
+                    </button>
+                  </div>
                 </div>
-                <div className="text-sm font-semibold">
-                  {lineOf(i.variantId)?.percentOff > 0 && (
-                    <s className="mr-1 font-normal text-muted">
-                      <Money cents={i.variant.priceCents * i.quantity} />
-                    </s>
-                  )}
-                  <Money cents={(lineOf(i.variantId)?.unitPriceCents ?? i.variant.priceCents) * i.quantity} />
-                </div>
-                <button className="text-xs text-muted hover:text-live" onClick={() => api(`/cart/items/${i.variantId}`, { method: "DELETE" }).then(reload)}>
-                  Remove
-                </button>
               </div>
             ))}
           </div>

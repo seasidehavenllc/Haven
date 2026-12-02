@@ -102,7 +102,7 @@ export default function NewVideo() {
         )}
       </div>
       <div className="space-y-4">
-        <h1 className="font-display text-3xl font-bold">Post a video</h1>
+        <h1 className="font-display text-2xl font-bold sm:text-3xl">Post a video</h1>
         <label className="block">
           <span className="label">Caption</span>
           <textarea className="input min-h-24" maxLength={500} value={caption} onChange={(e) => setCaption(e.target.value)} placeholder="What are you showing?" />

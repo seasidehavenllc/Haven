@@ -21,7 +21,7 @@ export default function AccountSettings() {
     );
   return (
     <div className="mx-auto max-w-xl space-y-6">
-      <h1 className="font-display text-3xl font-bold">Account</h1>
+      <h1 className="font-display text-2xl font-bold sm:text-3xl">Account</h1>
       <p className="text-sm text-muted">
         Signed in as {me.user.email}. <Link href="/settings/notifications" className="underline">Notification settings</Link>{me.canSell && (<>{" · "}<Link href="/settings/payouts" className="underline">Payouts</Link></>)}
       </p>
