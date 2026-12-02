@@ -61,7 +61,7 @@ export default function SellerShipping() {
 
   return (
     <div className="max-w-3xl space-y-6">
-      <h1 className="font-display text-3xl font-bold">Shipping</h1>
+      <h1 className="font-display text-2xl font-bold sm:text-3xl">Shipping</h1>
 
       <section className="panel space-y-4 p-5">
         <h2 className="font-display text-lg font-semibold">What buyers pay</h2>

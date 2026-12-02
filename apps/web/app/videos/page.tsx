@@ -4,6 +4,8 @@ import { useCallback, useEffect, useState } from "react";
 import { api } from "@/lib/api";
 import { useMe } from "@/lib/hooks";
 import { Empty, ErrorNote, Loading } from "@/components/ui";
+import { TopTabs } from "@/components/layout";
+import { Icon } from "@/components/icons";
 import { VideoCard, type Video } from "@/components/VideoCard";
 import { VideoComments } from "@/components/VideoComments";
 
@@ -38,15 +40,19 @@ export default function Videos() {
   return (
     <div className="mx-auto grid max-w-5xl gap-6 md:grid-cols-[1fr_320px]">
       <div>
-        <div className="mb-3 flex items-center gap-2">
-          {(["foryou", "following"] as const).map((t) => (
-            <button key={t} onClick={() => setTab(t)} className={tab === t ? "btn-primary px-4 py-1.5" : "btn-ghost px-4 py-1.5"}>
-              {t === "foryou" ? "For you" : "Following"}
-            </button>
-          ))}
+        <div className="mb-4 flex items-end justify-between gap-3">
+          <TopTabs
+            className="flex-1"
+            tabs={[
+              { key: "foryou", label: "For You" },
+              { key: "following", label: "Following" },
+            ]}
+            active={tab}
+            onSelect={setTab}
+          />
           {me && (
-            <Link href="/videos/new" className="btn-ghost ml-auto px-4 py-1.5">
-              + Post
+            <Link href="/videos/new" className="btn-ghost mb-2 shrink-0 px-3.5 py-1.5">
+              <Icon name="plus" size={16} /> Post
             </Link>
           )}
         </div>
@@ -59,7 +65,7 @@ export default function Videos() {
           </Empty>
         ) : (
           <div
-            className="h-[calc(100dvh-9rem)] snap-y snap-mandatory space-y-4 overflow-y-auto"
+            className="h-[calc(100dvh-13rem)] snap-y lg:h-[calc(100dvh-12rem)] snap-mandatory space-y-4 overflow-y-auto"
             onScroll={(e) => {
               const el = e.currentTarget;
               if (next && el.scrollTop + el.clientHeight * 2 > el.scrollHeight) {
@@ -88,7 +94,7 @@ export default function Videos() {
         )}
       </aside>
       {comments && (
-        <div className="fixed inset-x-0 bottom-0 z-40 h-[65vh] rounded-t-3xl border-t border-line bg-card md:hidden">
+        <div className="fixed inset-x-0 bottom-0 z-50 h-[65vh] rounded-t-3xl border-t border-line bg-card md:hidden">
           <VideoComments key={comments.id} videoId={comments.id} me={me?.user.id ?? null} creatorId={comments.creatorId} onClose={() => setComments(null)} />
         </div>
       )}

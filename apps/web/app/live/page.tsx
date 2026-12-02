@@ -1,5 +1,6 @@
 "use client";
 import { useApi } from "@/lib/hooks";
+import { PageHeader } from "@/components/layout";
 import { Empty, Loading } from "@/components/ui";
 import { StreamCard } from "@/components/StreamCard";
 
@@ -8,9 +9,9 @@ export default function LiveList() {
   if (loading) return <Loading />;
   return (
     <div>
-      <h1 className="mb-4 font-display text-3xl font-bold">Live & upcoming</h1>
+      <PageHeader title="Live & upcoming" subtitle="Shows happening now and coming up. Follow sellers to get a heads-up when they go live." />
       {data?.length ? (
-        <div className="grid grid-cols-2 gap-4 md:grid-cols-4 lg:grid-cols-5">
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:gap-4 lg:grid-cols-5">
           {data.map((s) => (
             <StreamCard key={s.id} s={s} />
           ))}

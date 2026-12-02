@@ -21,7 +21,7 @@ export default function Streams() {
   if (loading) return <Loading />;
   return (
     <div className="space-y-6">
-      <h1 className="font-display text-3xl font-bold">Live studio</h1>
+      <h1 className="font-display text-2xl font-bold sm:text-3xl">Live studio</h1>
       <form
         className="panel space-y-4 p-5"
         onSubmit={async (e) => {

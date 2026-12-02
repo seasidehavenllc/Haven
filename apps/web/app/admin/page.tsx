@@ -4,24 +4,26 @@ import { useRouter } from "next/navigation";
 import { api } from "@/lib/api";
 import { useApi, useMe } from "@/lib/hooks";
 import { ErrorNote, Loading } from "@/components/ui";
+import { SectionLayout } from "@/components/layout";
+import type { IconName } from "@/components/icons";
 import { AuditTab, has, OrdersTab, RoleBanner, SellerApplicationsTab, SellersTab, ShowsTab, StaffTab, UserDetail, type Staff } from "./sections";
 
 const usd = (n: number | null | undefined, d = 2) => (n == null ? "—" : `$${n.toLocaleString(undefined, { minimumFractionDigits: d, maximumFractionDigits: d })}`);
-type Tab = { name: string; show: (s: Staff) => boolean };
+type Tab = { name: string; icon: IconName; show: (s: Staff) => boolean };
 // Each person only sees the sections their role allows. The server checks every request as well.
 const TABS: Tab[] = [
-  { name: "Overview", show: () => true },
-  { name: "Orders", show: (s) => has(s, "orders.view") },
-  { name: "People", show: (s) => has(s, "users.view") },
-  { name: "Reports", show: (s) => has(s, "reports.view") },
-  { name: "Seller applications", show: (s) => has(s, "sellers.view") },
-  { name: "Sellers", show: (s) => has(s, "sellers.manage") },
-  { name: "Live shows", show: (s) => has(s, "shows.manage") },
-  { name: "AI profitability", show: (s) => has(s, "finance.view") },
-  { name: "AI providers", show: (s) => has(s, "ai.manage") },
-  { name: "Plans & pricing", show: (s) => has(s, "ai.manage") },
-  { name: "Staff", show: (s) => has(s, "staff.manage") },
-  { name: "Audit log", show: (s) => has(s, "audit.view") },
+  { name: "Overview", icon: "grid", show: () => true },
+  { name: "Orders", icon: "receipt", show: (s) => has(s, "orders.view") },
+  { name: "People", icon: "people", show: (s) => has(s, "users.view") },
+  { name: "Reports", icon: "flag", show: (s) => has(s, "reports.view") },
+  { name: "Seller applications", icon: "doc", show: (s) => has(s, "sellers.view") },
+  { name: "Sellers", icon: "store", show: (s) => has(s, "sellers.manage") },
+  { name: "Live shows", icon: "live", show: (s) => has(s, "shows.manage") },
+  { name: "AI profitability", icon: "chart", show: (s) => has(s, "finance.view") },
+  { name: "AI providers", icon: "bot", show: (s) => has(s, "ai.manage") },
+  { name: "Plans & pricing", icon: "sparkle", show: (s) => has(s, "ai.manage") },
+  { name: "Staff", icon: "shield", show: (s) => has(s, "staff.manage") },
+  { name: "Audit log", icon: "doc", show: (s) => has(s, "audit.view") },
 ];
 
 export default function Admin() {
@@ -36,16 +38,20 @@ export default function Admin() {
   const s = staff.data;
   const tabs = TABS.filter((t) => t.show(s));
   return (
-    <div className="space-y-6">
-      <h1 className="font-display text-3xl font-bold">Platform control</h1>
-      <RoleBanner staff={s} />
-      <nav className="flex flex-wrap gap-1">
-        {tabs.map((t) => (
-          <button key={t.name} onClick={() => setTab(t.name)} className={`whitespace-nowrap rounded-full px-4 py-2 text-sm font-medium ${tab === t.name ? "bg-brand text-brand-ink" : "hover:bg-card"}`}>
-            {t.name}
-          </button>
-        ))}
-      </nav>
+    <SectionLayout
+      items={tabs.map((t) => ({ key: t.name, label: t.name, icon: t.icon }))}
+      active={tab}
+      onSelect={setTab}
+      header={
+        <div className="lg:px-1">
+          <div className="text-xs font-semibold uppercase tracking-wider text-brand-light">Admin</div>
+          <div className="font-display text-lg font-bold">Platform control</div>
+        </div>
+      }
+    >
+      <div className="space-y-6">
+      <h1 className="font-display text-2xl font-bold sm:text-3xl">{tab}</h1>
+      {tab === "Overview" && <RoleBanner staff={s} />}
       {tab === "Overview" && <Overview staff={s} />}
       {tab === "Orders" && <OrdersTab staff={s} />}
       {tab === "People" && <Users staff={s} />}
@@ -58,7 +64,8 @@ export default function Admin() {
       {tab === "Plans & pricing" && <Plans />}
       {tab === "Staff" && <StaffTab />}
       {tab === "Audit log" && <AuditTab />}
-    </div>
+      </div>
+    </SectionLayout>
   );
 }
 
@@ -78,7 +85,7 @@ function Overview({ staff }: { staff: Staff }) {
   if (o.error) return <ErrorNote error={o.error} />;
   return (
     <div className="space-y-6">
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-3">
         <Stat label="Users" value={o.data.users} />
         <Stat label="Sellers" value={o.data.sellers} />
         <Stat label="Live now" value={o.data.liveStreams} />
@@ -116,7 +123,8 @@ function Settings() {
           {s.data.aiEmergencyDisabled ? "Turn AI back on" : "Turn off all AI"}
         </button>
       </div>
-      <div className="panel grid gap-3 p-4 md:grid-cols-3 xl:grid-cols-6">
+      <div className="panel grid gap-4 p-4 sm:grid-cols-2 md:p-5 xl:grid-cols-3">
+        <h2 className="font-display text-lg font-bold sm:col-span-2 xl:col-span-3">Marketplace settings</h2>
         <div>
           <label className="label">Marketplace fee (%)</label>
           <input className="input" value={form.fee} onChange={(e) => setForm({ ...form, fee: e.target.value })} />
@@ -138,7 +146,7 @@ function Settings() {
           <input className="input" value={form.support} onChange={(e) => setForm({ ...form, support: e.target.value })} />
         </div>
         <button
-          className="btn-primary self-end"
+          className="btn-primary self-end sm:col-span-2 sm:justify-self-start xl:col-span-1"
           onClick={() =>
             save({
               marketplaceFeeBps: Math.round(Number(form.fee) * 100),

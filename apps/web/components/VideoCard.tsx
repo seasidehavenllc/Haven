@@ -64,7 +64,7 @@ export function VideoCard({ v, me, muted, onToggleMute, onComments }: { v: Video
   const price = (p: Video["products"][number]) => (p.variants.length ? Math.min(...p.variants.map((x) => x.priceCents)) : 0);
 
   return (
-    <div ref={box} className="relative mx-auto h-[calc(100dvh-9rem)] max-h-[860px] w-full max-w-[480px] snap-start snap-always overflow-hidden rounded-3xl bg-stage">
+    <div ref={box} className="relative mx-auto h-[calc(100dvh-13rem)] max-h-[860px] lg:h-[calc(100dvh-12rem)] w-full max-w-[480px] snap-start snap-always overflow-hidden rounded-3xl bg-stage">
       <video
         ref={ref}
         src={v.mediaUrl}

@@ -11,7 +11,7 @@ export default function SellerOrders() {
   if (loading) return <Loading />;
   return (
     <div className="space-y-4">
-      <h1 className="font-display text-3xl font-bold">Orders</h1>
+      <h1 className="font-display text-2xl font-bold sm:text-3xl">Orders</h1>
       {!data?.length && <Empty title="No orders yet">New orders from web, iOS and Android show up here instantly.</Empty>}
       {data?.map((o) => (
         <OrderRow key={o.id} o={o} onChange={reload} labels={ship.data?.labels} />

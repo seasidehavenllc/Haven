@@ -47,7 +47,7 @@ export default function PayoutSettings() {
   const label = a.status === "active" ? (a.mode === "stripe" ? "Change bank or tax details" : null) : a.connected ? "Continue with Stripe" : "Set up payouts with Stripe";
   return (
     <div className="mx-auto max-w-xl space-y-6">
-      <h1 className="font-display text-3xl font-bold">Payouts</h1>
+      <h1 className="font-display text-2xl font-bold sm:text-3xl">Payouts</h1>
       {a.mode === "off" ? (
         <p className="panel p-5 text-sm text-muted">Payouts turn on once Haven finishes connecting Stripe. Your earnings are safe and keep adding up.</p>
       ) : (

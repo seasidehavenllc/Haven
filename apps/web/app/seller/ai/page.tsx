@@ -37,7 +37,7 @@ export default function SellerAi() {
 
   return (
     <div className="space-y-6">
-      <h1 className="font-display text-3xl font-bold">AI plan & credits</h1>
+      <h1 className="font-display text-2xl font-bold sm:text-3xl">AI plan & credits</h1>
       {testMode && <div className="rounded-xl bg-warn/10 p-3 text-sm text-warn">Payments are in test mode on this server: plan changes and credit purchases don't charge real money.</div>}
       {caps.data && !caps.data.payments.provider && <div className="rounded-xl bg-warn/10 p-3 text-sm text-warn">Paid plans and credit packs need Stripe to be connected on the server.</div>}
       <ErrorNote error={err} />
@@ -79,7 +79,7 @@ export default function SellerAi() {
             return (
               <div key={p.id} className={`panel flex flex-col p-4 ${current ? "ring-2 ring-brand" : ""}`}>
                 <div className="font-display text-lg font-bold">{p.name}</div>
-                <div className="font-display text-3xl font-bold">
+                <div className="font-display text-2xl font-bold sm:text-3xl">
                   {p.monthlyPriceCents ? <Money cents={p.monthlyPriceCents} /> : "Free"}
                   {!!p.monthlyPriceCents && <span className="text-sm font-normal text-muted">/mo</span>}
                 </div>

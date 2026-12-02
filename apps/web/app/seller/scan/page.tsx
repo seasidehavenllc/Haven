@@ -47,7 +47,7 @@ export default function ScanPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="font-display text-3xl font-bold">Scan to sell</h1>
+        <h1 className="font-display text-2xl font-bold sm:text-3xl">Scan to sell</h1>
         <p className="text-sm text-muted">Snap the item. AI drafts the listing. You check the details, set the price, and it lands in your live menu.</p>
       </div>
       {caps.data && !caps.data.ai.PRODUCT_SCAN && <NotConfigured what="AI product scanning" env={["ANTHROPIC_API_KEY (or another vision provider in Admin → AI)"]} />}
