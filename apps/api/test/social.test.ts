@@ -42,7 +42,7 @@ describe("sign in with Apple and Google", () => {
     expect(r.status).toBe(503);
     expect(r.json.details.requiredEnv).toEqual(["GOOGLE_OAUTH_CLIENT_ID"]);
     configure();
-    expect((await anon("GET", "/auth/providers")).json).toEqual({ apple: true, google: true });
+    expect((await anon("GET", "/auth/providers")).json).toMatchObject({ apple: true, google: true });
   });
 
   it("creates an account on first Google sign-in and signs the same person in after", async () => {

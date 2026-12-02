@@ -1,15 +1,26 @@
 "use client";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { usePathname, useRouter } from "next/navigation";
+import { useEffect, useState } from "react";
 import { useMe } from "@/lib/hooks";
 import { api, clearTokens } from "@/lib/api";
 import { HavenMark } from "./HavenMark";
 import { NotificationBell } from "./NotificationBell";
 
 export function Nav() {
-  const { me } = useMe();
+  const { me, ready } = useMe();
   const router = useRouter();
+  const path = usePathname();
+  // First visit to the home page while signed out: greet with the welcome / sign-in screen.
+  useEffect(() => {
+    if (!ready || me || path !== "/" || process.env.NEXT_PUBLIC_DEMO === "1") return;
+    try {
+      if (localStorage.getItem("haven.welcomed")) return;
+    } catch {
+      return;
+    }
+    router.replace("/login");
+  }, [ready, me, path]);
   const [q, setQ] = useState("");
   const [menu, setMenu] = useState(false);
   const signOut = async () => {
