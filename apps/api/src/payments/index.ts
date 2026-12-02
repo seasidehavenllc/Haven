@@ -21,6 +21,17 @@ export function activePaymentProvider(): "stripe" | "test" | null {
   return null;
 }
 
+/** A request Stripe refused. Carries Stripe's own reason so the app can show it instead of "Something went wrong". */
+export class StripeError extends Error {
+  status: number;
+  code: string | null;
+  constructor(status: number, err: any) {
+    super(err?.message ?? `Stripe returned ${status}`);
+    this.status = status;
+    this.code = err?.code ?? null;
+  }
+}
+
 async function stripe(path: string, params: Record<string, string>, idempotencyKey: string) {
   const res = await fetch(`https://api.stripe.com/v1/${path}`, {
     method: "POST",
@@ -32,7 +43,7 @@ async function stripe(path: string, params: Record<string, string>, idempotencyK
     body: new URLSearchParams(params),
   });
   const json = (await res.json()) as any;
-  if (!res.ok) throw new Error(`Stripe error: ${json?.error?.message ?? res.status}`);
+  if (!res.ok) throw new StripeError(res.status, json?.error);
   return json;
 }
 
@@ -104,7 +115,7 @@ export function payoutsMode(): "stripe" | "test" | "off" {
 async function stripeGet(path: string) {
   const res = await fetch(`https://api.stripe.com/v1/${path}`, { headers: { authorization: `Bearer ${env.STRIPE_SECRET_KEY}` } });
   const json = (await res.json()) as any;
-  if (!res.ok) throw new Error(`Stripe error: ${json?.error?.message ?? res.status}`);
+  if (!res.ok) throw new StripeError(res.status, json?.error);
   return json;
 }
 
@@ -122,7 +133,7 @@ export async function createConnectAccount(opts: { applicationId: string; userId
       "metadata[userId]": opts.userId,
       "metadata[applicationId]": opts.applicationId,
     },
-    `connect-account-${opts.applicationId}`,
+    `connect-account-${opts.applicationId}-${Math.floor(Date.now() / 600_000)}`,
   );
   return acct.id as string;
 }
@@ -152,7 +163,7 @@ export async function createSellerConnectAccount(opts: { sellerId: string; userI
       "metadata[userId]": opts.userId,
       "metadata[sellerId]": opts.sellerId,
     },
-    `connect-seller-${opts.sellerId}`,
+    `connect-seller-${opts.sellerId}-${Math.floor(Date.now() / 600_000)}`,
   );
   return acct.id as string;
 }

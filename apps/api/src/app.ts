@@ -25,7 +25,7 @@ import { adminRoutes } from "./modules/admin";
 import { staffRoutes } from "./modules/staff";
 import { assistantRoutes } from "./modules/assistant";
 import { featureAvailability } from "./ai/gateway";
-import { activePaymentProvider, stripePublishableKey } from "./payments";
+import { StripeError, activePaymentProvider, stripePublishableKey } from "./payments";
 import { videoProvider } from "./video";
 import { shippingRoutes } from "./modules/shipping";
 import { activeShippingProvider } from "./shipping";
@@ -75,6 +75,7 @@ export async function buildApp() {
     if ((err as FastifyError).statusCode === 429) return reply.code(429).send({ error: "rate_limited", message: "Too many requests. Slow down a little." });
     if ((err as FastifyError).statusCode && (err as FastifyError).statusCode! < 500) return reply.code((err as FastifyError).statusCode!).send({ error: "bad_request", message: err.message });
     req.log.error(err);
+    if (err instanceof StripeError) return reply.code(502).send({ error: "stripe", message: `Stripe couldn't do this: ${err.message}`, details: { stripeCode: err.code } });
     return reply.code(500).send({ error: "internal", message: "Something went wrong" });
   });
 
