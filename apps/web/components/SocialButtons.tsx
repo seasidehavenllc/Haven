@@ -7,7 +7,8 @@ import { ErrorNote } from "./ui";
  * Continue with Apple / Google on the web. The provider gives us an ID token, which the API verifies. Each button only shows when the API says that provider is set up and this site
  * has its public client id. Nothing secret lives in the browser.
  */
-const GOOGLE_CLIENT_ID = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID;
+// Public OAuth client id (Google Cloud project "Haven", web client). Safe to ship in the page.
+const GOOGLE_CLIENT_ID = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID || "741163147847-rq8ihmcth8e8r9str4prosb17b9lr9us.apps.googleusercontent.com";
 const APPLE_SERVICES_ID = process.env.NEXT_PUBLIC_APPLE_SERVICES_ID;
 const APPLE_REDIRECT_URI = process.env.NEXT_PUBLIC_APPLE_REDIRECT_URI;
 

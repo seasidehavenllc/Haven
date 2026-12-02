@@ -3,7 +3,10 @@
     "name": "Haven",
     "slug": "haven",
     "owner": "skoobydoobees-team",
-    "scheme": "haven",
+    "scheme": [
+      "haven",
+      "com.seasidehaven.haven"
+    ],
     "version": "0.1.0",
     "orientation": "portrait",
     "userInterfaceStyle": "dark",
