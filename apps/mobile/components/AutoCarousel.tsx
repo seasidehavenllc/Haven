@@ -12,11 +12,11 @@ import { AccessibilityInfo, Animated, AppState, Easing, PanResponder, View, useW
  * Taps still reach the cards. Every child must be `itemWidth` wide. If everything already fits on screen, or the
  * phone has Reduce Motion on, it just sits still (and can still be dragged when it overflows).
  */
-export function AutoCarousel({ children, itemWidth, gap = 8, speed = 28, inset = 16 }: {
+export function AutoCarousel({ children, itemWidth, gap = 8, speed = 60, inset = 16 }: {
   children: ReactNode;
   itemWidth: number;
   gap?: number;
-  /** Drift speed in points per second. */
+  /** Drift speed in points per second (60 matches the ticker on the studios website). */
   speed?: number;
   /** Side padding; the row bleeds out by this much so cards run to the screen edge. */
   inset?: number;
