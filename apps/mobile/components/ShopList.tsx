@@ -2,9 +2,10 @@ import { Link, router } from "expo-router";
 import { useState } from "react";
 import { FlatList, Pressable, RefreshControl, TextInput, useWindowDimensions, View } from "react-native";
 import { useApi } from "@/lib/hooks";
-import { Chip, Empty, ErrorNote, Icon, ModeBadge, ProductTile, T, s, useColors } from "@/components/ui";
+import { Chip, Empty, ErrorNote, Icon, ModeBadge, ProductTile, T, s, useColors } from "./ui";
 
-export default function Shop() {
+/** Products to buy: search, live-now shows, and new arrivals. Home > Shop and the Shop screen. */
+export function ShopList() {
   const c = useColors();
   const { width } = useWindowDimensions();
   const [q, setQ] = useState("");

@@ -69,7 +69,7 @@ export function mobileRoute(link: string) {
   if (dm) return `/messages/${dm[1]}`;
   const u = link.match(/^\/u\/([^/?#]+)/);
   if (u) return `/u/${u[1]}`;
-  if (link.startsWith("/orders")) return "/account";
+  if (link.startsWith("/orders")) return "/orders";
   if (link.startsWith("/seller/earnings")) return "/earnings";
   if (link.startsWith("/sell")) return "/sell";
   if (link.startsWith("/admin")) return "/admin";

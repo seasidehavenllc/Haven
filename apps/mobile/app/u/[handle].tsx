@@ -27,6 +27,11 @@ type Sort = "new" | "price_low" | "price_high";
  */
 export default function Profile() {
   const { handle } = useLocalSearchParams<{ handle: string }>();
+  return <ProfileView handle={handle} />;
+}
+
+/** The profile itself, also shown as your own profile on the Profile tab (with your handle). */
+export function ProfileView({ handle, ownTab }: { handle: string; ownTab?: boolean }) {
   const c = useColors();
   const { width } = useWindowDimensions();
   const { me, reload: reloadMe } = useMe();
@@ -47,7 +52,7 @@ export default function Profile() {
   useFocusEffect(
     useCallback(() => {
       if (first.current) return void (first.current = false);
-      if (profile.data?.isMe && me && me.user.handle !== handle) router.setParams({ handle: me.user.handle });
+      if (!ownTab && profile.data?.isMe && me && me.user.handle !== handle) router.setParams({ handle: me.user.handle });
       else profile.reload();
       // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [profile.data?.isMe, me?.user.handle, handle]),

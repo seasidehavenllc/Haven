@@ -79,12 +79,14 @@ export function SideMenu({ open, onClose }: { open: boolean; onClose: () => void
             {item("person-outline", "Profile", `/u/${u.handle}`)}
             {item("chatbubbles-outline", "Messages", "/messages")}
             {item("people-outline", "Who to follow", "/people")}
+            {item("radio-outline", "Live now", "/live")}
+            {item("play-circle-outline", "Videos", "/videos")}
             {item("storefront-outline", "Shop", "/shop")}
             {item("hammer-outline", "Auctions", "/auctions")}
             {me.canSell ? item("radio-outline", "Sell & go live", "/sell") : item("rocket-outline", "Become a seller", "/sell", me.sellerApplication ? undefined : "New")}
             {me.canSell && item("cash-outline", "Earnings", "/earnings")}
             {me.canSell && item("wallet-outline", "Payouts", "/payouts")}
-            {item("bag-handle-outline", "Orders", "/account")}
+            {item("bag-handle-outline", "Orders", "/orders")}
             {item("cart-outline", "Cart", "/cart")}
           </View>
 
@@ -95,7 +97,7 @@ export function SideMenu({ open, onClose }: { open: boolean; onClose: () => void
               <T size={16} weight="700">Admin</T>
             </Pressable>
           )}
-          <Pressable onPress={() => go("/account")} style={{ flexDirection: "row", alignItems: "center", gap: 14, paddingVertical: 10 }}>
+          <Pressable onPress={() => go("/settings")} style={{ flexDirection: "row", alignItems: "center", gap: 14, paddingVertical: 10 }}>
             <Icon name="settings-outline" size={20} color={c.ink} />
             <T size={16} weight="700">Settings and privacy</T>
           </Pressable>

@@ -50,7 +50,7 @@ export default function Cart() {
         {needsCard && !pk && <Notice>Card payments aren't switched on yet (the server needs STRIPE_PUBLISHABLE_KEY). Your items are held for a short time.</Notice>}
         {paid && <T color={c.muted}>Stripe is confirming the payment. Your order shows as paid in a few seconds.</T>}
         <ErrorNote error={err} />
-        {needsCard && pk ? <Btn title={paying ? "Opening payment…" : `Pay ${formatMoney(due)}`} disabled={paying} onPress={pay} /> : !needsCard && <Btn title="View orders" onPress={() => router.replace("/account")} />}
+        {needsCard && pk ? <Btn title={paying ? "Opening payment…" : `Pay ${formatMoney(due)}`} disabled={paying} onPress={pay} /> : !needsCard && <Btn title="View orders" onPress={() => router.replace("/orders")} />}
       </View>
     );
   }

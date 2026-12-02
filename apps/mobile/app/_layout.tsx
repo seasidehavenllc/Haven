@@ -48,6 +48,9 @@ function AppStack() {
       <Stack.Protected guard={!!me}>
         <Stack.Screen name="(tabs)" options={{ headerShown: false, animation: "fade" }} />
         <Stack.Screen name="p/[id]" options={{ title: "" }} />
+        <Stack.Screen name="live/index" options={{ title: "Live", headerShown: false, contentStyle: { backgroundColor: "#000" } }} />
+        <Stack.Screen name="videos" options={{ title: "Videos", headerShown: false, contentStyle: { backgroundColor: "#000" } }} />
+        <Stack.Screen name="shop" options={{ title: "Shop" }} />
         <Stack.Screen name="live/[id]" options={{ title: "Live", headerShown: false, contentStyle: { backgroundColor: "#000" } }} />
         <Stack.Screen name="cart" options={{ title: "Cart" }} />
         {/* Sell & go live (or the seller application) opens from the + button on Home, the side menu and your profile. */}

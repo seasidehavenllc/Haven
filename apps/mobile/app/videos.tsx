@@ -65,6 +65,9 @@ export default function Videos() {
             <View style={{ marginTop: 4, height: 2, width: 22, borderRadius: 1, backgroundColor: tab === t ? "#fff" : "transparent" }} />
           </Pressable>
         ))}
+        <Pressable onPress={() => (router.canGoBack() ? router.back() : router.replace("/"))} accessibilityLabel="Back" hitSlop={10} style={{ position: "absolute", left: 10, width: 34, height: 34, alignItems: "center", justifyContent: "center" }}>
+          <Icon name="chevron-back" size={28} color="#fff" />
+        </Pressable>
         {me && (
           <Pressable onPress={() => router.push("/video/new")} accessibilityLabel="Post a video" hitSlop={8} style={{ position: "absolute", right: 14, width: 34, height: 34, borderRadius: 17, backgroundColor: c.brand, alignItems: "center", justifyContent: "center" }}>
             <Icon name="add" size={22} color="#fff" />

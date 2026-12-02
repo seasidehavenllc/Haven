@@ -636,6 +636,11 @@ model SellerShippingProfile {
   fromPostalCode         String?
   fromCountry            String?       @default("US")
   fromPhone              String?
+  /// Map pin for the store directory: the centre of fromCity/fromRegion (never the street address),
+  /// looked up once and redone only when the city changes (geoKey is the "city|region|country" it came from).
+  geoLat                 Float?
+  geoLng                 Float?
+  geoKey                 String?
   /// Default box when a seller doesn't enter one, in inches.
   parcelLengthIn         Float         @default(10)
   parcelWidthIn          Float         @default(8)

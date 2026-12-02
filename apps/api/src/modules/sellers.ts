@@ -8,6 +8,8 @@ import { parse } from "../lib/validate";
 import { audit } from "../lib/audit";
 import { notify } from "../notify";
 import { ratingSummary } from "./reviews";
+import { blockedIds } from "./safety";
+import { geocodeCity } from "../lib/geocode";
 
 /** Units sold count orders that were paid for and not cancelled or refunded. Test orders don't count. */
 const SOLD = ["PAID", "FULFILLING", "SHIPPED", "DELIVERED"] as const;
@@ -61,6 +63,106 @@ export async function sellerRoutes(app: FastifyInstance) {
     const sf = await prisma.storefront.update({ where: { sellerId: seller.id }, data: input });
     await audit(prisma, { actorId: user.id, action: "storefront.update", targetType: "storefront", targetId: sf.id });
     return sf;
+  });
+
+  /**
+   * The store directory (Home > Stores and Sellers): every approved seller's store with its banner, logo,
+   * city and state (from their ship-from address, never the street), rating, follower count and whether
+   * they're live. `sort=popular` puts the most-followed first; the default puts live stores first, then newest.
+   * `map=true` also fills in missing city pins (a few per request) so the map view can place them.
+   */
+  app.get("/stores", async (req) => {
+    const q = parse(
+      z.object({
+        q: z.string().trim().max(80).optional(),
+        sort: z.enum(["default", "popular"]).default("default"),
+        map: z.enum(["true", "false"]).default("false"),
+        offset: z.coerce.number().int().min(0).max(5000).default(0),
+        limit: z.coerce.number().int().min(1).max(60).default(24),
+      }),
+      req.query ?? {},
+    );
+    const hidden = await blockedIds(req.user?.id);
+    const words = (q.q ?? "").split(/\s+/).filter(Boolean).slice(0, 4);
+    const where = {
+      status: "APPROVED" as const,
+      storefront: { isNot: null },
+      user: { status: "ACTIVE" as const, id: { notIn: hidden } },
+      AND: words.map((w) => ({
+        OR: [
+          { businessName: { contains: w, mode: "insensitive" as const } },
+          { storefront: { name: { contains: w, mode: "insensitive" as const } } },
+          { storefront: { description: { contains: w, mode: "insensitive" as const } } },
+          { user: { handle: { contains: w.toLowerCase() } } },
+          { shippingProfile: { fromCity: { contains: w, mode: "insensitive" as const } } },
+        ],
+      })),
+    };
+    const select = {
+      id: true,
+      userId: true,
+      businessName: true,
+      createdAt: true,
+      storefront: { select: { slug: true, name: true, description: true, logoUrl: true, bannerUrl: true } },
+      user: { select: { id: true, handle: true, displayName: true, avatarUrl: true, bio: true } },
+      shippingProfile: { select: { fromCity: true, fromRegion: true, fromCountry: true, geoLat: true, geoLng: true, geoKey: true } },
+      streams: { where: { status: { in: ["LIVE" as const, "PAUSED" as const] } }, select: { id: true }, take: 1 },
+      _count: { select: { products: { where: { status: "ACTIVE" as const } } } },
+    };
+    // Live and follower order can't be expressed in one Prisma orderBy, so rank a capped set here.
+    const all = await prisma.sellerAccount.findMany({ where, select, orderBy: { createdAt: "desc" }, take: 500 });
+    const userIds = all.map((s) => s.userId);
+    const [counts, mine] = await Promise.all([
+      prisma.follow.groupBy({ by: ["followeeId"], where: { followeeId: { in: userIds } }, _count: true }),
+      req.user ? prisma.follow.findMany({ where: { followerId: req.user.id, followeeId: { in: userIds } }, select: { followeeId: true } }) : [],
+    ]);
+    const followers = new Map(counts.map((c) => [c.followeeId, c._count]));
+    const followed = new Set(mine.map((m) => m.followeeId));
+    const live = (s: (typeof all)[number]) => (s.streams.length ? 1 : 0);
+    const fans = (s: (typeof all)[number]) => followers.get(s.userId) ?? 0;
+    all.sort((a, b) => (q.sort === "popular" ? fans(b) - fans(a) || live(b) - live(a) : live(b) - live(a)) || b.createdAt.getTime() - a.createdAt.getTime());
+    const pageRows = all.slice(q.offset, q.offset + q.limit);
+
+    // Fill in a few missing or stale city pins for the map (each city is looked up once, then saved).
+    if (q.map === "true") {
+      let budget = 3;
+      for (const s of pageRows) {
+        const p = s.shippingProfile;
+        if (!p?.fromCity || !p.fromRegion) continue;
+        const key = `${p.fromCity.trim().toLowerCase()}|${p.fromRegion.trim().toLowerCase()}|${(p.fromCountry ?? "US").toLowerCase()}`;
+        if (p.geoKey === key) continue;
+        if (budget-- <= 0) break;
+        const pin = await geocodeCity(p.fromCity, p.fromRegion, p.fromCountry ?? "US");
+        await prisma.sellerShippingProfile.update({ where: { sellerId: s.id }, data: { geoLat: pin?.lat ?? null, geoLng: pin?.lng ?? null, geoKey: key } });
+        Object.assign(p, { geoLat: pin?.lat ?? null, geoLng: pin?.lng ?? null, geoKey: key });
+      }
+    }
+
+    const ratings = await Promise.all(pageRows.map((s) => ratingSummary({ product: { sellerId: s.id } })));
+    const stores = pageRows.map((s, i) => {
+      const p = s.shippingProfile;
+      return {
+        sellerId: s.id,
+        slug: s.storefront!.slug,
+        name: s.storefront!.name || s.businessName,
+        description: s.storefront!.description,
+        logoUrl: s.storefront!.logoUrl,
+        bannerUrl: s.storefront!.bannerUrl,
+        owner: s.user,
+        location: p?.fromCity && p.fromRegion ? `${p.fromCity.trim()}, ${p.fromRegion.trim()}` : null,
+        pin: p?.geoLat != null && p.geoLng != null ? { lat: p.geoLat, lng: p.geoLng } : null,
+        rating: ratings[i].average,
+        reviewCount: ratings[i].count,
+        followers: fans(s),
+        products: s._count.products,
+        liveStreamId: s.streams[0]?.id ?? null,
+        followedByMe: followed.has(s.userId),
+        isMe: req.user?.id === s.userId,
+        since: s.createdAt,
+      };
+    });
+    const end = q.offset + stores.length;
+    return { stores, total: all.length, next: end < all.length ? end : null };
   });
 
   /** Public storefront page data. */

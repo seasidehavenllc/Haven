@@ -100,7 +100,7 @@ export default function AuctionScreen() {
           (paid ? (
             <View style={{ gap: 8 }}>
               <Notice tone="ok">Order placed{paid.orders?.[0]?.isTest ? " (test payment, no real money moved)" : ""}.</Notice>
-              <Btn kind="ghost" title="View orders" onPress={() => router.replace("/account")} />
+              <Btn kind="ghost" title="View orders" onPress={() => router.replace("/orders")} />
             </View>
           ) : (
             <View style={{ gap: 8 }}>
