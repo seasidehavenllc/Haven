@@ -8,7 +8,9 @@
       "node": "22.20.0",
       "pnpm": "10.28.0",
       "env": {
-        "EXPO_PUBLIC_API_URL": "https://api.seasidehavenllc.com"
+        "EXPO_PUBLIC_API_URL": "https://api.seasidehavenllc.com",
+        "EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID": "741163147847-8mmaqm5o00egucntod9gamp1f0s6tq94.apps.googleusercontent.com",
+        "EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID": "741163147847-rq8ihmcth8e8r9str4prosb17b9lr9us.apps.googleusercontent.com"
       }
     },
     "development": {
@@ -19,7 +21,9 @@
     "preview": {
       "extends": "base",
       "distribution": "internal",
-      "ios": { "simulator": false }
+      "ios": {
+        "simulator": false
+      }
     },
     "production": {
       "extends": "base",
@@ -28,7 +32,9 @@
   },
   "submit": {
     "production": {
-      "ios": { "ascAppId": "6838728110" }
+      "ios": {
+        "ascAppId": "6838728110"
+      }
     }
   }
 }

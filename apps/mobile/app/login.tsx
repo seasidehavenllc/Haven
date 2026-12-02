@@ -93,14 +93,14 @@ export default function Login() {
     register: ["Join Haven", "Shop live drops from real sellers, or start selling yourself."],
   }[step];
   const phoneOn = !!providers?.phone;
-  const canBack = step === "code" || step === "profile" || (step === "register" && phoneOn) || (step === "email" && phoneOn);
+  const canBack = step === "code" || step === "profile" || step === "register" || (step === "email" && phoneOn);
 
   return (
     <KeyboardAvoidingView style={{ flex: 1, backgroundColor: c.paper }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
       <ScrollView contentContainerStyle={{ flexGrow: 1, paddingTop: insets.top + 8, paddingBottom: insets.bottom + 20, paddingHorizontal: 24, gap: 14 }} keyboardShouldPersistTaps="handled">
         <View style={{ height: 40, justifyContent: "center" }}>
           {canBack && (
-            <Pressable onPress={() => go("phone")} hitSlop={12} accessibilityRole="button" accessibilityLabel="Back" style={{ width: 40 }}>
+            <Pressable onPress={() => go(step === "register" && !phoneOn ? "email" : "phone")} hitSlop={12} accessibilityRole="button" accessibilityLabel="Back" style={{ width: 40 }}>
               <Icon name="arrow-back" size={24} color={c.ink} />
             </Pressable>
           )}

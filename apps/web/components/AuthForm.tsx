@@ -106,8 +106,8 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
   return (
     <div className="mx-auto max-w-sm pt-4">
       <div className="rounded-3xl border border-line bg-card/50 px-6 py-8 shadow-[0_20px_80px_rgba(20,154,184,0.12)]">
-        {(step === "code" || step === "profile" || ((step === "email" || step === "register") && phoneOn)) && (
-          <button type="button" onClick={() => go("phone")} aria-label="Back" className="-mt-2 mb-2 text-muted hover:text-ink">
+        {(step === "code" || step === "profile" || step === "register" || (step === "email" && phoneOn)) && (
+          <button type="button" onClick={() => go(step === "register" && !phoneOn ? "email" : "phone")} aria-label="Back" className="-mt-2 mb-2 text-muted hover:text-ink">
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M19 12H5M12 19l-7-7 7-7" /></svg>
           </button>
         )}
