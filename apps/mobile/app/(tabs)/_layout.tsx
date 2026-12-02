@@ -1,6 +1,5 @@
 import { Tabs } from "expo-router";
-import { router } from "expo-router";
-import { Image, Pressable, Text, View } from "react-native";
+import { Image, Text, View } from "react-native";
 import { Avatar, Icon, type IconName, useColors } from "@/components/ui";
 import { Bell } from "@/components/Bell";
 import { useMe } from "@/lib/hooks";
@@ -11,24 +10,6 @@ const BrandTitle = () => (
     <Text style={{ color: "#f4f7fa", fontSize: 20, fontWeight: "800" }}>Haven</Text>
   </View>
 );
-
-/** Dashboard header: messages, notifications and settings. */
-function DashboardActions() {
-  const c = useColors();
-  return (
-    <View style={{ flexDirection: "row", alignItems: "center", gap: 18 }}>
-      <Pressable onPress={() => router.push("/messages")} accessibilityLabel="Messages" hitSlop={10}>
-        <Icon name="chatbubble-ellipses-outline" size={23} color={c.ink} />
-      </Pressable>
-      <View style={{ marginRight: -14 }}>
-        <Bell />
-      </View>
-      <Pressable onPress={() => router.push("/settings")} accessibilityLabel="Settings" hitSlop={10} style={{ marginRight: 14 }}>
-        <Icon name="settings-outline" size={23} color={c.ink} />
-      </Pressable>
-    </View>
-  );
-}
 
 /** Filled icon on the active tab, outline on the others. */
 const icon =
@@ -61,10 +42,6 @@ export default function TabsLayout() {
         name="account"
         options={{
           title: "Profile",
-          headerTitle: me?.canSell ? "Dashboard" : "Profile",
-          headerTitleAlign: "left",
-          headerTitleStyle: { fontWeight: "800", fontSize: 24 },
-          headerRight: () => <DashboardActions />,
           tabBarIcon: ({ color, focused, size }) =>
             me ? (
               <View style={{ borderRadius: 999, borderWidth: 2, borderColor: focused ? c.brandLight : "transparent", padding: 1 }}>
