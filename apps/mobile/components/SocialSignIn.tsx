@@ -1,18 +1,16 @@
 import * as AppleAuthentication from "expo-apple-authentication";
 import * as Google from "expo-auth-session/providers/google";
 import * as Crypto from "expo-crypto";
-import * as Linking from "expo-linking";
 import * as WebBrowser from "expo-web-browser";
 import { useEffect, useState } from "react";
 import { ActivityIndicator, Platform, Pressable, View } from "react-native";
-import { API_URL, api, saveTokens } from "@/lib/api";
+import { api, saveTokens } from "@/lib/api";
 import { ErrorNote, Icon, T, useColors, type IconName } from "./ui";
 
 WebBrowser.maybeCompleteAuthSession();
 
 /**
- * Continue with Apple (iOS), Google and Facebook. Apple and Google give the app an ID token that the API
- * verifies; Facebook runs as a short web sign-in on the API. Each button only appears when the server has
+ * Continue with Apple (iOS) and Google. The provider gives the app an ID token that the API verifies. Each button only appears when the server has
  * that provider set up (and, for Google, this build has its client ids: EXPO_PUBLIC_GOOGLE_*_CLIENT_ID).
  */
 const googleIds = {
@@ -22,12 +20,11 @@ const googleIds = {
 };
 const googleReady = Platform.OS === "ios" ? !!googleIds.iosClientId : Platform.OS === "android" ? !!googleIds.androidClientId : !!googleIds.webClientId;
 
-export type Providers = { apple: boolean; google: boolean; facebook: boolean; phone: boolean };
+export type Providers = { apple: boolean; google: boolean; phone: boolean };
 
 export function SocialSignIn({ providers }: { providers: Providers | null }) {
   const c = useColors();
   const [appleOk, setAppleOk] = useState(false);
-  const [busy, setBusy] = useState<string | null>(null);
   const [err, setErr] = useState<any>(null);
   useEffect(() => {
     if (Platform.OS === "ios") AppleAuthentication.isAvailableAsync().then(setAppleOk).catch(() => {});
@@ -54,27 +51,9 @@ export function SocialSignIn({ providers }: { providers: Providers | null }) {
     }
   }
 
-  async function facebook() {
-    setErr(null);
-    setBusy("facebook");
-    try {
-      const back = Linking.createURL("auth");
-      const r = await WebBrowser.openAuthSessionAsync(`${API_URL}/auth/facebook/start?return=${encodeURIComponent(back)}`, back);
-      if (r.type !== "success") return;
-      const q = Linking.parse(r.url).queryParams ?? {};
-      if (q.fb_ticket) await finish("/auth/facebook/finish", { ticket: String(q.fb_ticket) });
-      else if (q.fb_error && q.fb_error !== "cancelled") setErr(new Error(String(q.fb_error)));
-    } catch (e) {
-      setErr(e);
-    } finally {
-      setBusy(null);
-    }
-  }
-
   const showApple = !!providers?.apple && appleOk;
   const showGoogle = !!providers?.google && googleReady;
-  const showFacebook = !!providers?.facebook;
-  if (!showApple && !showGoogle && !showFacebook) return null;
+  if (!showApple && !showGoogle) return null;
   return (
     <View style={{ gap: 12 }}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 12, marginVertical: 6 }}>
@@ -92,7 +71,6 @@ export function SocialSignIn({ providers }: { providers: Providers | null }) {
         />
       )}
       {showGoogle && <GoogleButton onToken={(idToken, nonce) => finish("/auth/google", { idToken, nonce })} onError={setErr} />}
-      {showFacebook && <ProviderButton icon="logo-facebook" title="Continue with Facebook" bg="#1877F2" fg="#fff" busy={busy === "facebook"} onPress={facebook} />}
       <ErrorNote error={err} />
     </View>
   );
