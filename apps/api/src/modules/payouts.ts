@@ -5,7 +5,7 @@ import { audit } from "../lib/audit";
 import { env } from "../env";
 import { badRequest, conflict, HttpError } from "../lib/errors";
 import { notify } from "../notify";
-import { connectAccountDetails, connectAccountStatus, connectDashboardLink, connectOnboardingLink, createSellerConnectAccount, payoutsMode, transferToSeller } from "../payments";
+import { StripeError, connectAccountDetails, connectAccountStatus, connectDashboardLink, connectOnboardingLink, createSellerConnectAccount, payoutsMode, transferToSeller } from "../payments";
 
 /**
  * Seller earnings and payouts.
@@ -182,18 +182,22 @@ export async function payoutRoutes(app: FastifyInstance) {
       return { mode, done: true };
     }
     let accountId = seller.stripeAccountId;
+    const d = accountId ? await connectAccountDetails(accountId).catch((e) => e) : null;
+    // An account saved under a different Stripe platform (Haven switched Stripe accounts) can't be used: start a new one.
+    const stale = d instanceof StripeError && (d.code === "resource_missing" || d.code === "account_invalid" || d.status === 403);
+    if (stale) accountId = null;
     if (!accountId) {
       // Reuse the account the seller started while applying, if it isn't attached to another shop.
       const app = await prisma.sellerApplication.findUnique({ where: { userId: user.id }, select: { stripeAccountId: true } });
-      const fromApp = app?.stripeAccountId && !app.stripeAccountId.startsWith("acct_test_") ? app.stripeAccountId : null;
+      const fromApp = !stale && app?.stripeAccountId && !app.stripeAccountId.startsWith("acct_test_") ? app.stripeAccountId : null;
       const taken = fromApp ? await prisma.sellerAccount.findUnique({ where: { stripeAccountId: fromApp } }) : null;
       const u = await prisma.user.findUniqueOrThrow({ where: { id: user.id }, select: { email: true } });
       accountId = fromApp && !taken ? fromApp : await createSellerConnectAccount({ sellerId: seller.id, userId: user.id, email: u.email });
       await prisma.sellerAccount.update({ where: { id: seller.id }, data: { stripeAccountId: accountId } });
     }
-    const d = await connectAccountDetails(accountId).catch(() => null);
+    const details = accountId === seller.stripeAccountId && d && !(d instanceof Error) ? d : await connectAccountDetails(accountId).catch(() => null);
     // Set up and nothing due: changes to bank or tax info happen in Stripe's own dashboard.
-    if (d?.detailsSubmitted && !d.currentlyDue.length && !d.pastDue.length) return { mode, done: true, url: await connectDashboardLink(accountId) };
+    if (details?.detailsSubmitted && !details.currentlyDue.length && !details.pastDue.length) return { mode, done: true, url: await connectDashboardLink(accountId) };
     const web = webOrigin();
     return { mode, done: false, url: await connectOnboardingLink(accountId, `${web}/settings/payouts?stripe=done`, `${web}/settings/payouts?stripe=retry`) };
   });
