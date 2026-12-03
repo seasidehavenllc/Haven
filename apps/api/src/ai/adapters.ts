@@ -192,7 +192,7 @@ export const geminiAdapter: TextAdapter = {
     const json = await geminiCall(apiKey, req.model, {
       systemInstruction: { parts: [{ text: req.system }] },
       contents: [{ role: "user", parts }],
-      generationConfig: { maxOutputTokens: req.maxTokens ?? 8000, responseMimeType: "application/json", responseJsonSchema: req.schema },
+      generationConfig: { maxOutputTokens: req.maxTokens ?? 8000, responseMimeType: "application/json", responseJsonSchema: req.schema, ...geminiThinking(req.model, req.effort) },
     });
     const { text, inputTokens, outputTokens } = geminiText(json);
     try {
@@ -211,6 +211,12 @@ export const geminiAdapter: TextAdapter = {
     return { output: text, inputTokens, outputTokens };
   },
 };
+
+/** Gemini 3+ thinks at "high" by default, and thinking tokens count against maxOutputTokens, which can cut
+ * a listing off mid-JSON. Match the requested effort (default low). Older models don't take thinkingLevel. */
+function geminiThinking(model: string, effort: StructuredRequest["effort"]) {
+  return /^gemini-([3-9]|\d\d)/.test(model) ? { thinkingConfig: { thinkingLevel: effort ?? "low" } } : {};
+}
 
 async function geminiCall(apiKey: string, model: string, body: unknown): Promise<any> {
   let res: Response;

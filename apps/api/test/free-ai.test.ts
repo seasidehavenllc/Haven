@@ -50,6 +50,8 @@ describe("free AI providers", () => {
     expect(body.contents[0].parts[0]).toEqual({ inline_data: { mime_type: "image/png", data: "AAAA" } });
     expect(body.generationConfig).toMatchObject({ responseMimeType: "application/json", responseJsonSchema: { type: "object" } });
     expect(body.systemInstruction.parts[0].text).toBe("Identify the product.");
+    // Gemini 3+ would otherwise think at "high" and can run out of output tokens mid-JSON.
+    expect(body.generationConfig.thinkingConfig).toEqual({ thinkingLevel: "low" });
   });
 
   it("Gemini chat maps assistant turns to the model role, and safety blocks are not retried", async () => {

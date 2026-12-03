@@ -186,6 +186,7 @@ describe("AI gateway, metering and credit ledger", () => {
     try {
       const r = await scan(s);
       expect(r.json.scans[0].status).toBe("FAILED");
+      expect(r.json.scans[0].error).toContain("testai simulated outage"); // the real reason, not just "failed"
     } finally {
       testAi.fail = false;
     }

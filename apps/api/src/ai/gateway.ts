@@ -301,5 +301,8 @@ export async function runAi<A, T>(
     where: { id: usage.id },
     data: { status: "FAILED", denyReason: lastErr instanceof Error ? lastErr.message.slice(0, 500) : "unknown", latencyMs: Date.now() - started },
   });
-  throw new HttpError(502, "ai_provider_failed", "The AI provider could not complete this request. You were not charged.");
+  // Say why (e.g. "gemini: 429: quota exceeded") so a failed scan can be fixed without reading server logs.
+  // Provider messages never contain the API key: it travels in a header.
+  const why = (lastErr instanceof ProviderError ? `${lastErr.provider} ${lastErr.message}` : lastErr instanceof Error ? lastErr.message : "").replace(/\s+/g, " ").slice(0, 200);
+  throw new HttpError(502, "ai_provider_failed", `The AI provider could not complete this request${why ? ` (${why})` : ""}. You were not charged.`);
 }
