@@ -50,8 +50,9 @@ Apple rejects apps that miss these.
 - [x] **Privacy policy and terms:** sales.seasidehavenllc.com/privacy and /terms, linked in the app, at sign-up
       and in the site footer. Use the privacy URL in App Store Connect → App Privacy. The contact address on both
       pages is info@seasidehavenllc.com (set in `apps/web/lib/legal.ts`) (confirmed by Kody).
-- [ ] Screenshots: 6.9-inch iPhone screenshots (1320 × 2868). Also iPad screenshots, because the app
-      supports iPad. Take them in TestFlight on your phone.
+- [ ] Screenshots: 6.9-inch iPhone screenshots (1320 × 2868), ready in project files `haven-app-store/iphone-6.9/`.
+      The app is iPhone-only (`supportsTablet: false`), so no iPad screenshots are needed. It still runs on iPads
+      in iPhone mode. Once a version with iPad support is released it can't be taken away, so add iPad later only on purpose.
 - [ ] App Store listing: subtitle, description, keywords, support URL, category (Shopping), and age
       rating (answer the questionnaire; user-generated content and live video usually mean 12+ or higher).
 - [ ] App Privacy questionnaire: email, name, purchases, photos/videos, user content, device ID for push.
