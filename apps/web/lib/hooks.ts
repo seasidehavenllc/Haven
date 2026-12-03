@@ -4,27 +4,49 @@ import { io, type Socket } from "socket.io-client";
 import { api, accessToken, API_URL } from "./api";
 import { DEMO, demoJoin, demoOn } from "./demo";
 
-export function useApi<T>(path: string | null, deps: unknown[] = []) {
+/** How often a page that's showing re-checks the server on its own. */
+export const LIVE_REFRESH_MS = 15_000;
+
+/**
+ * Load a path and keep it current with no page refresh: while the tab is visible it re-checks quietly every
+ * `pollMs` (15s by default, 0 turns it off), and right away when you come back to the tab.
+ */
+export function useApi<T>(path: string | null, deps: unknown[] = [], opts: { pollMs?: number } = {}) {
   const [data, setData] = useState<T | null>(null);
   const [error, setError] = useState<Error | null>(null);
   const [loading, setLoading] = useState(!!path);
-  const load = useCallback(async () => {
-    if (!path) return;
-    setLoading(true);
-    try {
-      setData(await api<T>(path));
-      setError(null);
-    } catch (e) {
-      setError(e as Error);
-    } finally {
-      setLoading(false);
-    }
+  const seq = useRef(0);
+  const fetchIt = useCallback(
+    async (quiet: boolean) => {
+      if (!path) return;
+      const n = ++seq.current;
+      if (!quiet) setLoading(true);
+      try {
+        const d = await api<T>(path);
+        if (n === seq.current) (setData(d), setError(null));
+      } catch (e) {
+        if (n === seq.current && !quiet) setError(e as Error);
+      } finally {
+        if (!quiet) setLoading(false);
+      }
+    },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [path, ...deps]);
+    [path, ...deps],
+  );
+  const load = useCallback(() => fetchIt(false), [fetchIt]);
+  const refresh = useCallback(() => fetchIt(true), [fetchIt]);
   useEffect(() => {
     load();
   }, [load]);
-  return { data, error, loading, reload: load, setData };
+  const pollMs = opts.pollMs ?? LIVE_REFRESH_MS;
+  useEffect(() => {
+    if (!path || DEMO) return;
+    const onVisible = () => document.visibilityState === "visible" && void refresh();
+    document.addEventListener("visibilitychange", onVisible);
+    const t = pollMs ? setInterval(() => document.visibilityState === "visible" && void refresh(), pollMs) : undefined;
+    return () => (document.removeEventListener("visibilitychange", onVisible), clearInterval(t));
+  }, [path, pollMs, refresh]);
+  return { data, error, loading, reload: load, refresh, setData };
 }
 
 export type Me = { canSell?: boolean; sellerApplication?: { status: string; decisionNote: string | null } | null; blockedUserIds?: string[]; user: { id: string; handle: string; displayName: string; avatarUrl?: string | null; roles: string[]; email: string; hasPassword?: boolean; staffRole?: "OWNER" | "MANAGER" | "SUPPORT" | null }; seller: null | { id: string; businessName: string; status?: string; storefront: { slug: string; name: string } | null; plan: { key: string; name: string } | null; aiDisabled: boolean } };
@@ -65,7 +87,8 @@ const rooms = new Map<string, { host?: boolean }>();
 function socket() {
   if (!shared) {
     sharedToken = accessToken();
-    shared = io(API_URL, { auth: { token: sharedToken }, transports: ["websocket", "polling"] });
+    // Read the token on every (re)connect so a reconnect after it was refreshed isn't a signed-out viewer.
+    shared = io(API_URL, { auth: (cb) => cb({ token: accessToken() }), transports: ["websocket", "polling"] });
     shared.on("connect", () => rooms.forEach((o, r) => shared!.emit("subscribe", r, o)));
   }
   return shared;
@@ -75,7 +98,6 @@ if (typeof window !== "undefined")
     const t = accessToken();
     if (!shared || t === sharedToken) return;
     sharedToken = t;
-    shared.auth = { token: t };
     shared.disconnect().connect();
   });
 

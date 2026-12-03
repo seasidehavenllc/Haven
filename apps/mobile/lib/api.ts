@@ -31,6 +31,33 @@ export async function clearTokens() {
 }
 export const accessToken = async () => (await read())?.accessToken ?? null;
 
+/** Seconds until a JWT expires (from its own `exp`), or 0 when it can't be read. */
+function secondsLeft(token: string) {
+  try {
+    const b64 = token.split(".")[1]!.replace(/-/g, "+").replace(/_/g, "/");
+    const { exp } = JSON.parse(globalThis.atob(b64.padEnd(Math.ceil(b64.length / 4) * 4, "=")));
+    return typeof exp === "number" ? exp - Date.now() / 1000 : 0;
+  } catch {
+    return 0;
+  }
+}
+
+/**
+ * An access token that is still good for at least a minute, refreshing first if needed. Access tokens
+ * last 15 minutes; the live-update socket reconnects with this, so it never joins as a signed-out viewer
+ * (which silently stops scan, order and message updates until the app restarts).
+ */
+export async function freshAccessToken() {
+  const token = await accessToken();
+  if (!token || secondsLeft(token) > 60) return token;
+  try {
+    await refresh();
+  } catch {
+    /* offline: use what we have; the socket retries */
+  }
+  return accessToken();
+}
+
 export class ApiError extends Error {
   constructor(public status: number, public code: string, message: string, public details?: any) {
     super(message);
