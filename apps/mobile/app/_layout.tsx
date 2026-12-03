@@ -76,6 +76,7 @@ function AppStack() {
         <Stack.Screen name="orders" options={{ title: "My orders" }} />
         <Stack.Screen name="delete-account" options={{ title: "Delete account" }} />
         <Stack.Screen name="admin" options={{ title: "Admin" }} />
+        <Stack.Screen name="account-help/[id]" options={{ title: "Account help" }} />
       </Stack.Protected>
     </Stack>
   );
