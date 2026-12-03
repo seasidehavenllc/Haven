@@ -222,6 +222,22 @@ describe("AI gateway, metering and credit ledger", () => {
     expect(list.json.find((x: any) => x.id === sc.id).status).toBe("FAILED");
   });
 
+  it("chats with the seller to finish the listing", async () => {
+    const s = await seller();
+    const sc = (await scan(s)).json.scans[0];
+    const listing = { title: "Ceramic coffee mug", description: "A plain ceramic mug.", condition: "GOOD", brand: null, model: null };
+    const ask = { role: "ai", content: "What is the capacity?" };
+    expect((await s.call("POST", `/seller/scans/${sc.id}/chat`, { messages: [ask], listing })).status).toBe(400);
+    const r = await s.call("POST", `/seller/scans/${sc.id}/chat`, { messages: [ask, { role: "seller", content: "12 oz, never used" }], listing });
+    expect(r.status).toBe(200);
+    expect(r.json).toMatchObject({ reply: "Added the 12 oz size. Any chips or cracks?", done: false, listing: { title: "Ceramic coffee mug, 12 oz", condition: "LIKE_NEW" } });
+    expect(testAi.lastPrompt).toContain("seller: 12 oz, never used");
+    expect(testAi.lastPrompt).toContain("- What is the capacity?"); // the scan's own questions
+    const saved = await prisma.productScan.findUniqueOrThrow({ where: { id: sc.id } });
+    expect((saved.draft as any).description).toContain("12 oz");
+    expect((saved.result as any).sellerNotes).toEqual(["12 oz, never used"]);
+  });
+
   it("never overdraws credits under concurrent requests", async () => {
     const s = await seller();
     // leave 12 credits: enough for 2 scans at 5 credits

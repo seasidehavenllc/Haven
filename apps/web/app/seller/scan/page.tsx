@@ -151,7 +151,10 @@ function DraftCard({ scan, cats, duplicateOf, onDone }: { scan: any; cats: any[]
       <div className="space-y-2">
         <div className="grid grid-cols-2 gap-1">
           {scan.imageUrls.map((u: string) => (
-            <img key={u} src={u} alt="" className="aspect-square w-full rounded-lg object-cover" />
+            <div key={u} className="relative">
+              <img src={u} alt="" className="aspect-square w-full rounded-lg bg-white object-cover" />
+              {u.includes("/studio/") && <span className="absolute bottom-1 left-1 rounded bg-black/70 px-1.5 py-0.5 text-[10px] font-bold text-white">Studio</span>}
+            </div>
           ))}
         </div>
         {scan.status === "FAILED" && (
@@ -163,15 +166,13 @@ function DraftCard({ scan, cats, duplicateOf, onDone }: { scan: any; cats: any[]
         {r.ai && <div className="text-[11px] text-muted">Used {r.ai.credits} credits</div>}
       </div>
       <div className="space-y-3">
-        {!!r.questionsForSeller?.length && (
-          <div className="rounded-xl bg-ai/10 p-3 text-sm">
-            <div className="mb-1 font-semibold text-ai">The AI needs you to confirm</div>
-            <ul className="list-disc pl-5">
-              {r.questionsForSeller.map((q: string) => (
-                <li key={q}>{q}</li>
-              ))}
-            </ul>
-          </div>
+        {scan.status !== "FAILED" && (
+          <ListingChat
+            scanId={scan.id}
+            questions={r.questionsForSeller ?? []}
+            listing={() => ({ title: f.title, description: f.description, condition: f.condition || null, brand: f.brand || null, model: f.model || null })}
+            onListing={(l) => setF((cur) => ({ ...cur, title: l.title, description: l.description, condition: l.condition ?? cur.condition, brand: l.brand ?? cur.brand, model: l.model ?? cur.model }))}
+          />
         )}
         {r.barcode?.found && (
           <div className="rounded-xl bg-line/60 p-3 text-xs">
@@ -320,6 +321,64 @@ function DraftCard({ scan, cats, duplicateOf, onDone }: { scan: any; cats: any[]
           )}
         </div>
       </div>
+    </div>
+  );
+}
+
+type ChatListing = { title: string; description: string; condition: string | null; brand: string | null; model: string | null };
+
+/** The AI asks the questions it had about the photos; each answer is worked into the listing. */
+function ListingChat({ scanId, questions, listing, onListing }: { scanId: string; questions: string[]; listing: () => ChatListing; onListing: (l: ChatListing) => void }) {
+  const first = questions.length
+    ? `A few quick questions so buyers know exactly what they're getting. ${questions[0]}`
+    : "Tell me anything a buyer should know: what's included, sizes, flaws, whether it works. I'll add it to the listing.";
+  const [msgs, setMsgs] = useState<{ role: "ai" | "seller"; content: string }[]>([{ role: "ai", content: first }]);
+  const [text, setText] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<any>(null);
+
+  async function send(e?: React.FormEvent) {
+    e?.preventDefault();
+    const said = text.trim();
+    if (!said || busy) return;
+    const next = [...msgs, { role: "seller" as const, content: said }];
+    setMsgs(next);
+    setText("");
+    setBusy(true);
+    setErr(null);
+    try {
+      const r = await api<{ reply: string; listing: ChatListing }>(`/seller/scans/${scanId}/chat`, { body: { messages: next.slice(-20), listing: listing() } });
+      onListing(r.listing);
+      setMsgs([...next, { role: "ai", content: r.reply }]);
+    } catch (e) {
+      setErr(e);
+      setMsgs(msgs);
+      setText(said);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="space-y-2 rounded-xl bg-ai/10 p-3 text-sm">
+      <div className="font-semibold text-ai">Finish the listing with AI</div>
+      {msgs.map((m, i) => (
+        <div key={i} className={`max-w-[88%] rounded-2xl px-3 py-2 ${m.role === "ai" ? "bg-line" : "ml-auto bg-brand text-white"}`}>
+          {m.content}
+        </div>
+      ))}
+      {busy && (
+        <div className="flex items-center gap-2 text-xs text-muted">
+          <Spinner /> Updating your listing…
+        </div>
+      )}
+      <ErrorNote error={err} />
+      <form onSubmit={send} className="flex gap-2">
+        <input className="input flex-1" value={text} onChange={(e) => setText(e.target.value)} placeholder="Answer here" />
+        <button className="btn-primary" disabled={!text.trim() || busy}>
+          Send
+        </button>
+      </form>
     </div>
   );
 }

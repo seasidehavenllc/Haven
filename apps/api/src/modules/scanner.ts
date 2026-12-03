@@ -10,6 +10,7 @@ import { storeUpload } from "../storage";
 import { runText } from "../ai/gateway";
 import { lookupBarcode } from "./barcode";
 import { emit } from "../realtime";
+import { studioPhoto } from "./studioPhoto";
 
 /** How long POST /seller/scans waits for the AI before replying with scans still ANALYZING. */
 const scanWaitMs = () => Number(process.env.SCAN_WAIT_MS ?? 25_000);
@@ -200,6 +201,50 @@ async function publishScan(sellerId: string, scanId: string, input: z.infer<type
   return { product, addedToStreams: menus };
 }
 
+const Conditions = ["NEW", "LIKE_NEW", "GOOD", "FAIR", "POOR", "REFURBISHED"] as const;
+
+const ChatInput = z.object({
+  messages: z.array(z.object({ role: z.enum(["ai", "seller"]), content: z.string().max(1000) })).min(1).max(40),
+  listing: z.object({
+    title: z.string().max(200).default(""),
+    description: z.string().max(5000).default(""),
+    condition: z.enum(Conditions).nullable().optional(),
+    brand: z.string().max(100).nullable().optional(),
+    model: z.string().max(100).nullable().optional(),
+  }),
+});
+
+interface ChatTurn {
+  reply: string;
+  done: boolean;
+  title: string;
+  description: string;
+  condition: (typeof Conditions)[number] | null;
+  brand: string | null;
+  model: string | null;
+}
+
+const CHAT_SCHEMA = {
+  type: "object",
+  additionalProperties: false,
+  required: ["reply", "done", "title", "description", "condition", "brand", "model"],
+  properties: {
+    reply: { type: "string" },
+    done: { type: "boolean" },
+    title: { type: "string" },
+    description: { type: "string" },
+    condition: { anyOf: [{ type: "string", enum: [...Conditions] }, { type: "null" }] },
+    brand: nullableStr,
+    model: nullableStr,
+  },
+} as const;
+
+const CHAT_SYSTEM = `You help a seller finish a marketplace listing in a short chat.
+Each turn:
+1. Update the listing with what the seller just said. Work facts into the description naturally (a sentence or a bullet) and keep everything else they wrote unless they contradict it. Use only the listing and what the seller said: never invent details.
+2. Change condition only if the seller clearly states it ("brand new, sealed" -> NEW, "works but scuffed" -> GOOD or FAIR); otherwise return the current one. Fill brand or model only if the seller names it; otherwise return the current values (null if empty). Title under 80 characters, no hype words, no ALL CAPS.
+3. reply: one or two short, friendly sentences. Say briefly what you updated, then ask the next open question, one at a time (sizes, what's included, working condition, flaws, authenticity). If nothing important is left, say the listing is ready to price and publish, and set done to true.`;
+
 export async function scannerRoutes(app: FastifyInstance) {
   // Analysis runs in the background, so a restart (deploy, Render sleep) can strand a scan. Any scan
   // still analyzing after 10 minutes failed: mark it so the seller can fill it in by hand.
@@ -241,6 +286,19 @@ export async function scannerRoutes(app: FastifyInstance) {
         duplicateOf: dup?.id ?? null,
       });
     }
+    // A clean studio photo of each item (background removed) becomes the main shop picture; the seller's own
+    // photos stay after it. Starts once the item's analysis went through (so a seller with AI off or out of
+    // credits isn't charged or logged twice), runs in the background, and never fails the scan.
+    const makeStudioPhoto = (s: { scan: { id: string }; images: { mime: string; bytes: Buffer }[] }) =>
+      void studioPhoto({ sellerId: seller.id, userId: user.id, photo: { mime: s.images[0]!.mime, bytes: s.images[0]!.bytes } })
+        .then(async (p) => {
+          if (!p.url) return;
+          const cur = await prisma.productScan.findUnique({ where: { id: s.scan.id }, select: { imageUrls: true, status: true } });
+          if (!cur || cur.status === "PUBLISHED" || cur.status === "DISCARDED") return;
+          await prisma.productScan.update({ where: { id: s.scan.id }, data: { imageUrls: [p.url, ...cur.imageUrls] } });
+          emit(`seller:${seller.id}`, "scan:updated", { id: s.scan.id, studioPhoto: true });
+        })
+        .catch((e) => req.log.error(e, "studio photo failed"));
     // Analyze with bounded concurrency. A vision call can take a minute or more (and retries on
     // another provider), so the request waits at most scanWaitMs(). Anything still running keeps
     // going in the background: the scan shows as ANALYZING and "scan:updated" fires when it's done.
@@ -251,6 +309,7 @@ export async function scannerRoutes(app: FastifyInstance) {
         const s = queue.shift()!;
         try {
           done.set(s.scan.id, { ...(await analyzeScan(s.scan.id, s.images, user.id)), duplicateOf: s.duplicateOf });
+          makeStudioPhoto(s);
         } catch (e: any) {
           done.set(s.scan.id, { ...(await prisma.productScan.findUnique({ where: { id: s.scan.id } })), duplicateOf: s.duplicateOf, errorCode: e?.code, errorDetails: e?.details });
         }
@@ -300,6 +359,48 @@ export async function scannerRoutes(app: FastifyInstance) {
     const fresh = await prisma.productScan.create({ data: { sellerId: seller.id, batchId: s.batchId, imageUrls: s.imageUrls, barcode: s.barcode, imageHash: s.imageHash } });
     await prisma.productScan.update({ where: { id: s.id }, data: { status: "DISCARDED" } });
     return analyzeScan(fresh.id, images, user.id);
+  });
+
+  /**
+   * A short chat on Review listing: the AI asks its "please confirm" questions one at a time, and every reply
+   * from the seller (typed or dictated) is worked into the listing they're looking at. Each seller message is
+   * one LISTING_GENERATION use. The answers are kept on the scan.
+   */
+  app.post("/seller/scans/:id/chat", { config: { rateLimit: { max: 30, timeWindow: "1 minute" } } }, async (req) => {
+    const { user, seller } = await requireSeller(req);
+    const s = await prisma.productScan.findFirst({ where: { id: (req.params as any).id, sellerId: seller.id } });
+    if (!s) throw notFound("Scan");
+    if (s.status === "PUBLISHED") throw conflict("Already published");
+    const body = parse(ChatInput, req.body);
+    const last = body.messages.at(-1);
+    if (!last || last.role !== "seller" || !last.content.trim()) throw badRequest("Say something first");
+    const prevResult = (s.result as Record<string, unknown> | null) ?? {};
+    const questions = ((prevResult.questionsForSeller as string[] | undefined) ?? []).slice(0, 10);
+    const prompt = [
+      `Current listing (the seller may have edited it): ${JSON.stringify(body.listing)}`,
+      questions.length ? `Questions you still wanted answered when you scanned the photos:\n${questions.map((q) => `- ${q}`).join("\n")}` : `You had no open questions.`,
+      `Conversation so far (you are "ai"):`,
+      ...body.messages.map((m) => `${m.role}: ${m.content.trim()}`),
+      `Update the listing with what the seller said, then reply.`,
+    ].join("\n");
+    const r = await runText<ChatTurn>(
+      { sellerId: seller.id, userId: user.id, feature: "LISTING_GENERATION", scanId: s.id, idempotencyKey: `chat:${s.id}:${randomUUID()}` },
+      (a, key, model) => a.structured<ChatTurn>(key, { model, system: CHAT_SYSTEM, prompt, schema: CHAT_SCHEMA as any, effort: "low", maxTokens: 3000 }),
+    );
+    const u = r.output;
+    const listing = {
+      title: (u.title || body.listing.title).slice(0, 140),
+      description: u.description || body.listing.description,
+      condition: u.condition ?? body.listing.condition ?? null,
+      brand: u.brand ?? body.listing.brand ?? null,
+      model: u.model ?? body.listing.model ?? null,
+    };
+    const sellerNotes = [...(((prevResult.sellerNotes as string[] | undefined) ?? [])), last.content.trim().slice(0, 1000)].slice(-30);
+    await prisma.productScan.update({
+      where: { id: s.id },
+      data: { draft: { ...((s.draft as object) ?? {}), ...listing } as any, result: { ...prevResult, sellerNotes } as any },
+    });
+    return { reply: u.reply, done: u.done, listing, creditsCharged: r.creditsCharged };
   });
 
   app.patch("/seller/scans/:id/draft", async (req) => {
