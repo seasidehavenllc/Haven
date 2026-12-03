@@ -63,12 +63,13 @@ export const address = { name: "Test Buyer", line1: "1 Main St", city: "Springfi
  * Deterministic AI adapter for tests (registered under the provider key "testai").
  * Lets tests exercise metering, routing, fallback and ledger logic with no external calls.
  */
-export const testAi = { fail: false, calls: 0, lastPrompt: "" };
+export const testAi = { fail: false, calls: 0, lastPrompt: "", delayMs: 0 };
 const adapter: TextAdapter = {
   id: "testai",
   async structured(_k, req) {
     testAi.calls++;
     testAi.lastPrompt = req.prompt;
+    if (testAi.delayMs) await new Promise((r) => setTimeout(r, testAi.delayMs));
     if (testAi.fail) throw new ProviderError("testai", "simulated outage", true);
     return {
       output: {

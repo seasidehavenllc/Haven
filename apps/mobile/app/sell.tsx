@@ -1,4 +1,5 @@
 import * as ImagePicker from "expo-image-picker";
+import { SaveFormat, manipulateAsync } from "expo-image-manipulator";
 import { Link, router } from "expo-router";
 import { useState } from "react";
 import { Image, Pressable, RefreshControl, ScrollView, View } from "react-native";
@@ -9,7 +10,20 @@ import { GoLive } from "@/components/GoLive";
 import { manageListing } from "@/lib/listing";
 import { SellerApply } from "@/components/SellerApply";
 
-type Photo = { uri: string; mimeType?: string | null; fileName?: string | null };
+type Photo = { uri: string; mimeType?: string | null; fileName?: string | null; width?: number; height?: number };
+
+/** The AI reads photos at about 1568px on the long edge, so a full 12MP iPhone photo is mostly wasted
+ * upload time. Shrink each one to 1600px JPEG first (keeps the original if that fails). */
+async function shrink(p: Photo, i: number) {
+  try {
+    const long = Math.max(p.width ?? 0, p.height ?? 0);
+    const resize = !long || long > 1600 ? [{ resize: (p.width ?? 0) >= (p.height ?? 0) ? { width: 1600 } : { height: 1600 } }] : [];
+    const r = await manipulateAsync(p.uri, resize, { compress: 0.8, format: SaveFormat.JPEG });
+    return { uri: r.uri, name: `photo-${i}.jpg`, type: "image/jpeg" };
+  } catch {
+    return { uri: p.uri, name: p.fileName ?? `photo-${i}.jpg`, type: p.mimeType ?? "image/jpeg" };
+  }
+}
 
 export default function Sell() {
   const { me, ready, reload } = useMe();
@@ -142,6 +156,7 @@ function AddItems({ onCreated }: { onCreated: () => void }) {
   const [barcode, setBarcode] = useState("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<any>(null);
+  const [note, setNote] = useState<string | null>(null);
 
   async function pick(camera: boolean) {
     setErr(null);
@@ -155,14 +170,16 @@ function AddItems({ onCreated }: { onCreated: () => void }) {
   async function upload() {
     setBusy(true);
     setErr(null);
+    setNote(null);
     const fd = new FormData();
     fd.append("mode", mode);
     if (barcode) fd.append("barcode", barcode);
-    photos.forEach((p, i) => fd.append("files", { uri: p.uri, name: p.fileName ?? `photo-${i}.jpg`, type: p.mimeType ?? "image/jpeg" } as any));
     try {
+      for (const [i, p] of photos.entries()) fd.append("files", (await shrink(p, i)) as any);
       const r = await api("/seller/scans", { form: fd });
       const denied = r.scans.find((x: any) => x.errorCode);
       if (denied) setErr({ message: denied.error ?? "AI scan was not run", details: denied.errorDetails });
+      else if (r.scans.some((x: any) => x.status === "ANALYZING")) setNote("Still analyzing. Your draft will show under Drafts to review in a minute.");
       setPhotos([]);
       setBarcode("");
       onCreated();
@@ -206,6 +223,8 @@ function AddItems({ onCreated }: { onCreated: () => void }) {
       )}
       {mode === "single" && !!photos.length && <Field label="Barcode / UPC (optional)" keyboardType="number-pad" value={barcode} onChangeText={(v) => setBarcode(v.replace(/\D/g, ""))} />}
       <ErrorNote error={err} />
+      {!!note && <Notice>{note}</Notice>}
+      {busy && <T size={12} color={c.muted}>Uploading and reading your photos. This takes about 10 to 30 seconds.</T>}
       {!!photos.length && <Btn title={busy ? "Analyzing…" : mode === "batch" && photos.length > 1 ? `Create ${photos.length} listings` : "Create listing"} busy={busy} onPress={upload} />}
     </View>
   );
