@@ -194,6 +194,33 @@ describe("AI gateway, metering and credit ledger", () => {
     expect(kinds).toEqual(["ALLOWANCE_GRANT", "REFUND", "USAGE"]);
   });
 
+  it("replies before a slow AI finishes and finishes the draft in the background", async () => {
+    const s = await seller();
+    testAi.delayMs = 1500;
+    process.env.SCAN_WAIT_MS = "200";
+    try {
+      const started = Date.now();
+      const r = await scan(s);
+      expect(Date.now() - started).toBeLessThan(1400);
+      expect(r.status).toBe(200);
+      const sc = r.json.scans[0];
+      expect(sc.status).toBe("ANALYZING");
+      await new Promise((res) => setTimeout(res, 2000));
+      expect((await prisma.productScan.findUniqueOrThrow({ where: { id: sc.id } })).status).toBe("READY");
+    } finally {
+      testAi.delayMs = 0;
+      delete process.env.SCAN_WAIT_MS;
+    }
+  });
+
+  it("marks a scan stranded by a restart as failed so it can be filled in by hand", async () => {
+    const s = await seller();
+    const sc = (await scan(s)).json.scans[0];
+    await prisma.$executeRaw`UPDATE "ProductScan" SET status = 'ANALYZING', "updatedAt" = now() - interval '11 minutes' WHERE id = ${sc.id}`;
+    const list = await s.call("GET", "/seller/scans");
+    expect(list.json.find((x: any) => x.id === sc.id).status).toBe("FAILED");
+  });
+
   it("never overdraws credits under concurrent requests", async () => {
     const s = await seller();
     // leave 12 credits: enough for 2 scans at 5 credits

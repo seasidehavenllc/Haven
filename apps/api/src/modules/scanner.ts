@@ -11,6 +11,9 @@ import { runText } from "../ai/gateway";
 import { lookupBarcode } from "./barcode";
 import { emit } from "../realtime";
 
+/** How long POST /seller/scans waits for the AI before replying with scans still ANALYZING. */
+const scanWaitMs = () => Number(process.env.SCAN_WAIT_MS ?? 25_000);
+
 const nullableStr = { anyOf: [{ type: "string" }, { type: "null" }] };
 const confField = (valueSchema: object) => ({
   type: "object",
@@ -198,6 +201,12 @@ async function publishScan(sellerId: string, scanId: string, input: z.infer<type
 }
 
 export async function scannerRoutes(app: FastifyInstance) {
+  // Analysis runs in the background, so a restart (deploy, Render sleep) can strand a scan. Any scan
+  // still analyzing after 10 minutes failed: mark it so the seller can fill it in by hand.
+  const stranded = (sellerId: string) =>
+    prisma.productScan
+      .updateMany({ where: { sellerId, status: { in: ["UPLOADED", "ANALYZING"] }, updatedAt: { lt: new Date(Date.now() - 10 * 60_000) } }, data: { status: "FAILED", error: "analysis was interrupted" } })
+      .catch(() => {});
   /**
    * Upload photos and analyze. Multipart fields:
    *  - files (1..8 images) — all images describe ONE item, unless mode=batch (one item per image)
@@ -232,25 +241,33 @@ export async function scannerRoutes(app: FastifyInstance) {
         duplicateOf: dup?.id ?? null,
       });
     }
-    // Analyze with bounded concurrency.
-    const out: any[] = [];
+    // Analyze with bounded concurrency. A vision call can take a minute or more (and retries on
+    // another provider), so the request waits at most scanWaitMs(). Anything still running keeps
+    // going in the background: the scan shows as ANALYZING and "scan:updated" fires when it's done.
+    const done = new Map<string, any>();
     const queue = [...scans];
     const workers = Array.from({ length: Math.min(3, queue.length) }, async () => {
       while (queue.length) {
         const s = queue.shift()!;
         try {
-          out.push({ ...(await analyzeScan(s.scan.id, s.images, user.id)), duplicateOf: s.duplicateOf });
+          done.set(s.scan.id, { ...(await analyzeScan(s.scan.id, s.images, user.id)), duplicateOf: s.duplicateOf });
         } catch (e: any) {
-          out.push({ ...(await prisma.productScan.findUnique({ where: { id: s.scan.id } })), duplicateOf: s.duplicateOf, errorCode: e?.code, errorDetails: e?.details });
+          done.set(s.scan.id, { ...(await prisma.productScan.findUnique({ where: { id: s.scan.id } })), duplicateOf: s.duplicateOf, errorCode: e?.code, errorDetails: e?.details });
         }
       }
     });
-    await Promise.all(workers);
+    const all = Promise.all(workers).catch((e) => req.log.error(e, "scan analysis failed"));
+    let timer: NodeJS.Timeout | undefined;
+    await Promise.race([all, new Promise((r) => (timer = setTimeout(r, scanWaitMs())))]);
+    clearTimeout(timer);
+    const out = [];
+    for (const s of scans) out.push(done.get(s.scan.id) ?? { ...s.scan, status: "ANALYZING", duplicateOf: s.duplicateOf });
     return { batchId, scans: out };
   });
 
   app.get("/seller/scans", async (req) => {
     const { seller } = await requireSeller(req);
+    await stranded(seller.id);
     const { status, batchId } = req.query as { status?: string; batchId?: string };
     return prisma.productScan.findMany({
       where: { sellerId: seller.id, ...(status ? { status: status as any } : { status: { notIn: ["DISCARDED"] } }), ...(batchId ? { batchId } : {}) },
