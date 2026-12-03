@@ -189,7 +189,12 @@ export async function payoutRoutes(app: FastifyInstance) {
     if (!accountId) {
       // Reuse the account the seller started while applying, if it isn't attached to another shop.
       const app = await prisma.sellerApplication.findUnique({ where: { userId: user.id }, select: { stripeAccountId: true } });
-      const fromApp = !stale && app?.stripeAccountId && !app.stripeAccountId.startsWith("acct_test_") ? app.stripeAccountId : null;
+      let fromApp = !stale && app?.stripeAccountId && !app.stripeAccountId.startsWith("acct_test_") ? app.stripeAccountId : null;
+      // A sandbox account saved before Haven switched Stripe to live mode doesn't exist in live mode.
+      if (fromApp) {
+        const appAcct = await connectAccountDetails(fromApp).catch((e) => e);
+        if (appAcct instanceof StripeError && (appAcct.code === "resource_missing" || appAcct.code === "account_invalid" || appAcct.status === 403)) fromApp = null;
+      }
       const taken = fromApp ? await prisma.sellerAccount.findUnique({ where: { stripeAccountId: fromApp } }) : null;
       const u = await prisma.user.findUniqueOrThrow({ where: { id: user.id }, select: { email: true } });
       accountId = fromApp && !taken ? fromApp : await createSellerConnectAccount({ sellerId: seller.id, userId: user.id, email: u.email });

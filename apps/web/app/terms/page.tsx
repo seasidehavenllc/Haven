@@ -35,12 +35,27 @@ export default function Terms() {
         <li>You can delete your account at any time in Settings.</li>
       </ul>
 
-      <h2>Buying and selling</h2>
+      <h2>Buying</h2>
       <ul>
-        <li>Sellers are responsible for their listings being accurate and legal, for shipping what they sold, and for following the shipping and return terms they publish.</li>
-        <li>Payments are processed by Stripe. Haven charges sellers a marketplace fee on each sale, shown in the seller dashboard.</li>
+        <li>Payments are processed by Stripe. You pay Haven, and Haven pays the seller once the order is delivered.</li>
         <li>Bids in an auction are binding. If you win, you agree to pay.</li>
-        <li>Shipping labels bought through Haven are charged to the seller.</li>
+        <li>Returns follow the return policy the seller shows on their store. If an order doesn&rsquo;t arrive, arrives damaged, or isn&rsquo;t as described, contact the seller, then Haven support. Haven can refund you from the seller&rsquo;s held earnings.</li>
+      </ul>
+
+      <h2>Selling</h2>
+      <ul>
+        <li>You must be 18 or older and approved by Haven to sell. You also agree to the seller terms shown when you apply.</li>
+        <li>Sellers are responsible for their listings being accurate and legal, for shipping what they sold, and for following the shipping and return terms they publish.</li>
+        <li>Haven charges sellers a marketplace fee on each sale, shown in the seller dashboard. Shipping labels bought through Haven are charged to the seller.</li>
+        <li>Earnings from an order are held until it&rsquo;s delivered, or 14 days after it ships if the carrier never confirms delivery, so buyers can be refunded if something goes wrong. Refunds come out of the seller&rsquo;s earnings.</li>
+        <li>Sellers are responsible for their own taxes. Stripe may send you a 1099-K form.</li>
+        <li>
+          Payment processing services for sellers on Haven are provided by Stripe and are subject to the{" "}
+          <a className="underline" href="https://stripe.com/legal/connect-account">Stripe Connected Account Agreement</a>, which includes the{" "}
+          <a className="underline" href="https://stripe.com/legal/ssa">Stripe Terms of Service</a> (together, the &ldquo;Stripe Services Agreement&rdquo;). By agreeing to these terms or continuing to sell on Haven, you agree to be
+          bound by the Stripe Services Agreement, as Stripe may change it from time to time. As a condition of Haven enabling payment processing through Stripe, you agree to give Haven accurate and complete information about you and
+          your business, and you authorize Haven to share it and information about your transactions with Stripe.
+        </li>
       </ul>
 
       <h2>AI features</h2>

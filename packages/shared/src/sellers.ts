@@ -27,7 +27,7 @@ export const SellerCategories = [
 
 export const InventorySizes = ["1-25", "26-100", "101-500", "500+"] as const;
 
-export const SELLER_TERMS_VERSION = "2026-11-24";
+export const SELLER_TERMS_VERSION = "2026-12-03";
 
 /** The seller terms in plain words. Shown in full before the applicant agrees. */
 export const SellerTerms: string[] = [
@@ -40,6 +40,8 @@ export const SellerTerms: string[] = [
   "You follow the community rules on live shows, in chat and in videos. No harassment, hate or adult content.",
   "Haven can pause or close your selling for breaking these terms, for fraud, or when a lot of buyers report problems.",
   "You're responsible for your own taxes. Stripe may send you a 1099-K form.",
+  "Earnings from an order are held until it's delivered (or 14 days after it ships) so buyers can be refunded if something goes wrong.",
+  "Payments to you are handled by Stripe under the Stripe Connected Account Agreement (stripe.com/legal/connect-account), which you agree to. You let Haven share your business and sales details with Stripe.",
 ];
 
 /** What each status means to the applicant, in plain words. */
