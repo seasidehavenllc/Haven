@@ -116,7 +116,7 @@ describe("seller earnings and payouts", () => {
     const r = await s.call("POST", "/seller/payouts/setup");
     expect(r.json).toMatchObject({ mode: "stripe", done: false, url: "https://connect.stripe.com/setup/x" });
     const created = calls.find((c) => c.url.endsWith("/v1/accounts"))!;
-    expect(created.key).toBe(`connect-seller-${s.sellerId}`);
+    expect(created.key).toMatch(new RegExp(`^connect-seller-${s.sellerId}-\\d+$`));
     expect(new URLSearchParams(created.body).get("email")).toBe(`${s.tag}@test.dev`);
     // A second tap reuses the same account.
     await s.call("POST", "/seller/payouts/setup");

@@ -21,7 +21,7 @@ export default function Privacy() {
         <li><b>What you post:</b> posts, videos, captions, comments, live chat messages, direct messages, product listings and photos, bids, and reports you file.</li>
         <li><b>Activity:</b> follows, likes, wishlist items, and video views. Views by signed-out visitors are counted with a one-way hash of the IP address that changes every day.</li>
         <li><b>Device and security:</b> the IP address and browser or app version used to sign in (to keep your account secure), and a push notification token if you turn notifications on.</li>
-        <li><b>Sellers:</b> business name, store details, return address, shipping labels bought through Haven, and AI credit usage.</li>
+        <li><b>Sellers:</b> what you enter when you apply to sell (legal name, date of birth, phone number, address, business name and store details), your return address, shipping labels bought through Haven, payouts, and AI credit usage. Stripe collects the identity documents, Social Security or tax ID number and bank details needed to pay you. Haven only sees whether your Stripe account is verified and the bank&rsquo;s name and last 4 digits.</li>
       </ul>
       <p>We don&rsquo;t use advertising trackers or third-party analytics, and we don&rsquo;t sell or rent personal information.</p>
 
@@ -38,11 +38,12 @@ export default function Privacy() {
       <p>We share only what each service needs to do its job for Haven:</p>
       <ul>
         <li><b>The other side of an order:</b> a seller sees the buyer&rsquo;s name and shipping address for orders they need to ship.</li>
-        <li><b>Payments:</b> Stripe.</li>
+        <li><b>Sign-in:</b> Apple or Google, if you choose to sign in with them.</li>
+        <li><b>Payments and seller payouts:</b> Stripe.</li>
         <li><b>Shipping:</b> Shippo or EasyPost and the carrier, to buy labels and track packages.</li>
         <li><b>AI providers</b>, only when you use an AI feature: Google (Gemini), Groq, Anthropic or OpenAI for text and photos; ElevenLabs or OpenAI for voices; Deepgram for transcription; HeyGen for AI avatars.</li>
         <li><b>Live video:</b> LiveKit streams live shows.</li>
-        <li><b>Hosting and delivery:</b> Render (servers), Supabase (database and file storage), GitHub Pages (website), Resend (email), and Apple and Google for push notifications.</li>
+        <li><b>Hosting and delivery:</b> Render (servers), Supabase (database and file storage), GitHub Pages (website), Resend (email), and Expo, Apple and Google for push notifications.</li>
         <li><b>The law:</b> when we&rsquo;re legally required to, or to protect people from harm.</li>
       </ul>
 
