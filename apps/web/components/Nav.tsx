@@ -356,6 +356,7 @@ function Drawer({ me, onClose, onSignOut }: { me: Me | null; onClose: () => void
           <div className="flex gap-4 px-2 text-xs text-muted">
             <Link href="/privacy">Privacy</Link>
             <Link href="/terms">Terms</Link>
+            <Link href="/support">Help</Link>
             <span>© {new Date().getFullYear()} Seaside Haven LLC</span>
           </div>
         </div>
