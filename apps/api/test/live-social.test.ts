@@ -215,3 +215,25 @@ describe("selling new items during a show", () => {
     expect((await quickList(other, id, { said: "Fake $5", ai: "false" }, false)).status).toBe(404);
   });
 });
+
+describe("scan-to-sell studio photo", () => {
+  it("puts a clean studio photo first and keeps the seller's own photo", async () => {
+    await enableTestAi();
+    await enableTestImageAi();
+    testImage.fail = false;
+    const s = await seller();
+    const mp = multipart([{ name: "item.png", data: PNG, type: "image/png" }]);
+    const res = await (await getApp()).inject({ method: "POST", url: "/seller/scans", payload: mp.payload, headers: { ...mp.headers, authorization: `Bearer ${s.token}` } });
+    const sc = JSON.parse(res.body).scans[0];
+    expect(sc.status).toBe("READY");
+    expect(sc.imageUrls).toHaveLength(1);
+    let urls: string[] = [];
+    for (let i = 0; i < 40 && urls.length < 2; i++) {
+      await new Promise((r) => setTimeout(r, 100));
+      urls = (await prisma.productScan.findUniqueOrThrow({ where: { id: sc.id } })).imageUrls;
+    }
+    expect(urls).toHaveLength(2);
+    expect(urls[0]).toContain("studio/");
+    expect(urls[1]).toBe(sc.imageUrls[0]);
+  });
+});

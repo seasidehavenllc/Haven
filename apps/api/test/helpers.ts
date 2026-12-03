@@ -71,6 +71,8 @@ const adapter: TextAdapter = {
     testAi.lastPrompt = req.prompt;
     if (testAi.delayMs) await new Promise((r) => setTimeout(r, testAi.delayMs));
     if (testAi.fail) throw new ProviderError("testai", "simulated outage", true);
+    if (req.prompt.includes("Conversation so far"))
+      return { output: { reply: "Added the 12 oz size. Any chips or cracks?", done: false, title: "Ceramic coffee mug, 12 oz", description: "A plain ceramic mug.\n- Holds 12 oz", condition: "LIKE_NEW", brand: null, model: null } as any, inputTokens: 300, outputTokens: 60 };
     return {
       output: {
         productType: "mug",

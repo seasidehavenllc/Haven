@@ -5,6 +5,7 @@ import { Image, Pressable, ScrollView, Switch, View } from "react-native";
 import { api } from "@/lib/api";
 import { useApi } from "@/lib/hooks";
 import { Btn, ErrorNote, Field, Loading, Money, Notice, T, s, useColors } from "@/components/ui";
+import { ListingChat } from "@/components/ListingChat";
 
 const label = (x: string) => x.replace(/_/g, " ").toLowerCase();
 
@@ -74,11 +75,25 @@ export default function ReviewScan() {
     <ScrollView contentContainerStyle={s.screen} keyboardShouldPersistTaps="handled">
       <ScrollView horizontal contentContainerStyle={{ gap: 8 }}>
         {sc.imageUrls.map((u: string) => (
-          <Image key={u} source={{ uri: u }} style={{ width: 110, height: 110, borderRadius: 12 }} />
+          <View key={u}>
+            <Image source={{ uri: u }} style={{ width: 110, height: 110, borderRadius: 12, backgroundColor: "#fff" }} />
+            {u.includes("/studio/") && (
+              <View style={{ position: "absolute", left: 6, bottom: 6, backgroundColor: "rgba(0,0,0,0.7)", borderRadius: 8, paddingHorizontal: 6, paddingVertical: 2 }}>
+                <T size={11} color="#fff" weight="700">Studio photo</T>
+              </View>
+            )}
+          </View>
         ))}
       </ScrollView>
       {sc.status === "FAILED" && <Notice>AI couldn't analyze this ({sc.error}). You can still fill it in by hand.</Notice>}
-      {!!r.questionsForSeller?.length && <Notice tone="ai">{"The AI needs you to confirm:\n" + r.questionsForSeller.map((q: string) => `• ${q}`).join("\n")}</Notice>}
+      {sc.status !== "FAILED" && (
+        <ListingChat
+          scanId={id}
+          questions={r.questionsForSeller ?? []}
+          listing={() => ({ title: f.title, description: f.description, condition: f.condition || null, brand: f.brand || null, model: f.model || null })}
+          onListing={(l) => setF((cur: any) => ({ ...cur, title: l.title, description: l.description, condition: l.condition ?? cur.condition, brand: l.brand ?? cur.brand, model: l.model ?? cur.model }))}
+        />
+      )}
       {r.barcode?.found && <Notice tone="ok">Barcode match: {r.barcode.item.title}. Make sure this is the exact item you're selling.</Notice>}
       <Field label="Title" value={f.title} onChangeText={set("title")} />
       <Field label="Description" value={f.description} onChangeText={set("description")} multiline style={{ minHeight: 110, paddingTop: 10, textAlignVertical: "top" }} />
