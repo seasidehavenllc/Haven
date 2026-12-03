@@ -18,7 +18,7 @@ export default function Privacy() {
         <li><b>Your account:</b> email address, name, handle, and password (stored only as a one-way hash). If you sign in with Apple or Google, we receive the account ID and email address they share with us. A profile photo and bio are optional.</li>
         <li><b>Orders:</b> the shipping addresses you enter, what you bought or sold, prices, and delivery and tracking updates.</li>
         <li><b>Payments:</b> handled by Stripe. Your card number goes straight to Stripe and never reaches Haven&rsquo;s servers. We keep the payment&rsquo;s status, amount and Stripe reference.</li>
-        <li><b>What you post:</b> videos, captions, comments, live chat messages, product listings and photos, bids, and reports you file.</li>
+        <li><b>What you post:</b> posts, videos, captions, comments, live chat messages, direct messages, product listings and photos, bids, and reports you file.</li>
         <li><b>Activity:</b> follows, likes, wishlist items, and video views. Views by signed-out visitors are counted with a one-way hash of the IP address that changes every day.</li>
         <li><b>Device and security:</b> the IP address and browser or app version used to sign in (to keep your account secure), and a push notification token if you turn notifications on.</li>
         <li><b>Sellers:</b> business name, store details, return address, shipping labels bought through Haven, and AI credit usage.</li>
