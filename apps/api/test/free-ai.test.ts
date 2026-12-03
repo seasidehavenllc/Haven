@@ -50,6 +50,8 @@ describe("free AI providers", () => {
     expect(body.contents[0].parts[0]).toEqual({ inline_data: { mime_type: "image/png", data: "AAAA" } });
     expect(body.generationConfig).toMatchObject({ responseMimeType: "application/json", responseJsonSchema: { type: "object" } });
     expect(body.systemInstruction.parts[0].text).toBe("Identify the product.");
+    // Gemini 3+ would otherwise think at "high" and can run out of output tokens mid-JSON.
+    expect(body.generationConfig.thinkingConfig).toEqual({ thinkingLevel: "low" });
   });
 
   it("Gemini chat maps assistant turns to the model role, and safety blocks are not retried", async () => {
@@ -104,5 +106,15 @@ describe("free AI providers", () => {
     const r = await (await buyer()).call("POST", "/assistant", { message: "anything nice?" });
     expect(r.status).toBe(503);
     expect(JSON.stringify(r.json)).toContain("AI_PROVIDER=groq");
+  });
+});
+
+describe("provider network failures", () => {
+  it("say whether the call timed out or why the connection failed", async () => {
+    const req = { model: "gemini-3.8-flash", system: "s", prompt: "p", schema: { type: "object" } };
+    vi.stubGlobal("fetch", vi.fn(async () => { throw Object.assign(new Error("The operation was aborted due to timeout"), { name: "TimeoutError" }); }));
+    await expect(geminiAdapter.structured("k", req)).rejects.toThrow("timed out with no answer after 120s");
+    vi.stubGlobal("fetch", vi.fn(async () => { throw new TypeError("fetch failed", { cause: Object.assign(new Error("getaddrinfo ENOTFOUND"), { code: "ENOTFOUND" }) }); }));
+    await expect(geminiAdapter.structured("k", req)).rejects.toThrow("connection error (ENOTFOUND)");
   });
 });
