@@ -55,7 +55,7 @@ export class ProviderError extends Error {
 /** A fetch that never got a response: say whether it timed out or why the connection failed (DNS, reset, TLS). */
 export function networkError(provider: string, e: unknown) {
   const err = e as { name?: string; message?: string; cause?: { code?: string; message?: string } };
-  if (err?.name === "TimeoutError" || err?.name === "AbortError") return new ProviderError(provider, "timed out with no answer after 120s", true);
+  if (err?.name === "TimeoutError" || err?.name === "AbortError") return new ProviderError(provider, "timed out with no answer", true);
   const why = err?.cause?.code ?? err?.cause?.message ?? err?.message;
   return new ProviderError(provider, `connection error${why ? ` (${why})` : ""}`, true);
 }
@@ -197,17 +197,29 @@ export const geminiAdapter: TextAdapter = {
   id: "gemini",
   async structured<T>(apiKey: string, req: StructuredRequest) {
     const parts = [...(req.images ?? []).map((i) => ({ inline_data: { mime_type: i.mime, data: i.base64 } })), { text: req.prompt }];
+    // Plain JSON mode with the schema in the instructions. Since late Nov 2026, gemini-3.8-flash with a
+    // response schema often stalls for a minute or more (or never answers); JSON mode stays fast. The shape
+    // is checked below instead.
     const json = await geminiCall(apiKey, req.model, {
-      systemInstruction: { parts: [{ text: req.system }] },
+      systemInstruction: { parts: [{ text: `${req.system}\n\nReply with only a JSON object matching this JSON Schema:\n${JSON.stringify(req.schema)}` }] },
       contents: [{ role: "user", parts }],
-      generationConfig: { maxOutputTokens: req.maxTokens ?? 8000, responseMimeType: "application/json", responseJsonSchema: req.schema, ...geminiThinking(req.model, req.effort) },
+      generationConfig: { maxOutputTokens: req.maxTokens ?? 8000, responseMimeType: "application/json", ...geminiThinking(req.model, req.effort) },
     });
     const { text, inputTokens, outputTokens } = geminiText(json);
+    let output: any;
     try {
-      return { output: JSON.parse(text) as T, inputTokens, outputTokens };
+      output = JSON.parse(text);
     } catch {
       throw new ProviderError("gemini", "invalid JSON from model", true);
     }
+    if (!output || typeof output !== "object") throw new ProviderError("gemini", "invalid JSON from model", true);
+    // Without a response schema the model may leave out a field: a nullable one becomes null, any other is a retry.
+    const schema = req.schema as { required?: string[]; properties?: Record<string, any> };
+    const nullable = (p: any) => p?.type === "null" || (Array.isArray(p?.type) && p.type.includes("null")) || (p?.anyOf ?? []).some((x: any) => x?.type === "null");
+    const missing: string[] = [];
+    for (const k of schema.required ?? []) if (!(k in output)) nullable(schema.properties?.[k]) ? (output[k] = null) : missing.push(k);
+    if (missing.length) throw new ProviderError("gemini", `JSON missing ${missing.join(", ")}`, true);
+    return { output: output as T, inputTokens, outputTokens };
   },
   async chat(apiKey: string, req: ChatRequest) {
     const json = await geminiCall(apiKey, req.model, {
@@ -226,6 +238,9 @@ function geminiThinking(model: string, effort: StructuredRequest["effort"]) {
   return /^gemini-([3-9]|\d\d)/.test(model) ? { thinkingConfig: { thinkingLevel: effort ?? "low" } } : {};
 }
 
+/** Long enough for a photo listing (normally 3 to 15s), short enough that the fallback model still gets a turn. */
+const GEMINI_TIMEOUT_MS = 60_000;
+
 async function geminiCall(apiKey: string, model: string, body: unknown): Promise<any> {
   let res: Response;
   try {
@@ -233,7 +248,7 @@ async function geminiCall(apiKey: string, model: string, body: unknown): Promise
       method: "POST",
       headers: { "content-type": "application/json", "x-goog-api-key": apiKey },
       body: JSON.stringify(body),
-      signal: AbortSignal.timeout(120_000),
+      signal: AbortSignal.timeout(GEMINI_TIMEOUT_MS),
     });
   } catch (e) {
     throw networkError("gemini", e);

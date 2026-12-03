@@ -149,6 +149,8 @@ async function main() {
   const freeModels = [
     // Gemini reads photos, so it covers scan-to-sell as well as chat.
     { provider: "gemini", modelId: "gemini-3.8-flash", capability: "VISION_PRODUCT_ID", features: ["PRODUCT_SCAN"] },
+    // Backup for scans when 3.8 Flash is slow or down (runs after it, same free tier).
+    { provider: "gemini", modelId: "gemini-3.5-flash-lite", capability: "VISION_PRODUCT_ID", features: ["PRODUCT_SCAN"], priority: 55 },
     { provider: "gemini", modelId: "gemini-3.5-flash-lite", capability: "LLM_TEXT", features: ["LISTING_GENERATION", "PRICE_SUGGESTION", "SHOPPING_ASSISTANT"] },
     { provider: "gemini", modelId: "gemini-3.8-flash", capability: "LLM_AGENT", features: ["COHOST_MINUTE", "AI_HOST_MINUTE"] },
     { provider: "groq", modelId: "meta-llama/llama-4-scout-17b-16e-instruct", capability: "VISION_PRODUCT_ID", features: ["PRODUCT_SCAN"] },
@@ -164,7 +166,7 @@ async function main() {
     });
     for (const feature of f.features)
       if (!(await prisma.aiRoutingRule.findFirst({ where: { modelRefId: row.id, feature } })))
-        await prisma.aiRoutingRule.create({ data: { feature, modelRefId: row.id, priority: f.provider === "gemini" ? 50 : 60, minPlanTier: 0 } });
+        await prisma.aiRoutingRule.create({ data: { feature, modelRefId: row.id, priority: (f as { priority?: number }).priority ?? (f.provider === "gemini" ? 50 : 60), minPlanTier: 0 } });
   }
 
 
