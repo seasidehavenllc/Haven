@@ -12,7 +12,7 @@
     "userInterfaceStyle": "dark",
     "ios": {
       "bundleIdentifier": "com.seasidehaven.haven",
-      "supportsTablet": true,
+      "supportsTablet": false,
       "infoPlist": {
         "NSCameraUsageDescription": "Take photos of items to create listings.",
         "NSPhotoLibraryUsageDescription": "Choose photos of items to create listings.",
