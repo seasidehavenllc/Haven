@@ -52,6 +52,14 @@ export class ProviderError extends Error {
   }
 }
 
+/** A fetch that never got a response: say whether it timed out or why the connection failed (DNS, reset, TLS). */
+export function networkError(provider: string, e: unknown) {
+  const err = e as { name?: string; message?: string; cause?: { code?: string; message?: string } };
+  if (err?.name === "TimeoutError" || err?.name === "AbortError") return new ProviderError(provider, "timed out with no answer after 120s", true);
+  const why = err?.cause?.code ?? err?.cause?.message ?? err?.message;
+  return new ProviderError(provider, `connection error${why ? ` (${why})` : ""}`, true);
+}
+
 const anthropicClients = new Map<string, Anthropic>();
 function anthropicClient(apiKey: string) {
   let c = anthropicClients.get(apiKey);
@@ -174,8 +182,8 @@ async function openaiCall(id: string, baseUrl: string, apiKey: string, body: unk
       body: JSON.stringify(body),
       signal: AbortSignal.timeout(120_000),
     });
-  } catch {
-    throw new ProviderError(id, "connection error", true);
+  } catch (e) {
+    throw networkError(id, e);
   }
   if (!res.ok) throw new ProviderError(id, `${res.status}: ${(await res.text()).slice(0, 300)}`, res.status === 429 || res.status >= 500);
   return res.json();
@@ -227,8 +235,8 @@ async function geminiCall(apiKey: string, model: string, body: unknown): Promise
       body: JSON.stringify(body),
       signal: AbortSignal.timeout(120_000),
     });
-  } catch {
-    throw new ProviderError("gemini", "connection error", true);
+  } catch (e) {
+    throw networkError("gemini", e);
   }
   if (!res.ok) throw new ProviderError("gemini", `${res.status}: ${(await res.text()).slice(0, 300)}`, res.status === 429 || res.status >= 500);
   return res.json();

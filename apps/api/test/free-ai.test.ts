@@ -108,3 +108,13 @@ describe("free AI providers", () => {
     expect(JSON.stringify(r.json)).toContain("AI_PROVIDER=groq");
   });
 });
+
+describe("provider network failures", () => {
+  it("say whether the call timed out or why the connection failed", async () => {
+    const req = { model: "gemini-3.8-flash", system: "s", prompt: "p", schema: { type: "object" } };
+    vi.stubGlobal("fetch", vi.fn(async () => { throw Object.assign(new Error("The operation was aborted due to timeout"), { name: "TimeoutError" }); }));
+    await expect(geminiAdapter.structured("k", req)).rejects.toThrow("timed out with no answer after 120s");
+    vi.stubGlobal("fetch", vi.fn(async () => { throw new TypeError("fetch failed", { cause: Object.assign(new Error("getaddrinfo ENOTFOUND"), { code: "ENOTFOUND" }) }); }));
+    await expect(geminiAdapter.structured("k", req)).rejects.toThrow("connection error (ENOTFOUND)");
+  });
+});
