@@ -1,29 +1,77 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { AppState } from "react-native";
+import { NavigationContext } from "expo-router/react-navigation";
 import * as SecureStore from "expo-secure-store";
 import { io, type Socket } from "socket.io-client";
-import { api, accessToken, API_URL, ApiError, onAuthChange } from "./api";
+import { api, accessToken, API_URL, ApiError, freshAccessToken, onAuthChange } from "./api";
 
-export function useApi<T>(path: string | null, deps: unknown[] = []) {
+/** How often a screen that's showing re-checks the server on its own. */
+export const LIVE_REFRESH_MS = 15_000;
+
+/**
+ * Load a path and keep it current with no pull-to-refresh: while the screen is showing and the app is open
+ * it re-checks quietly (no spinner) every `pollMs` (15s by default, 0 turns it off), and right away when you
+ * come back to the screen or back to the app. Realtime events still make the common changes instant.
+ */
+export function useApi<T>(path: string | null, deps: unknown[] = [], opts: { pollMs?: number } = {}) {
   const [data, setData] = useState<T | null>(null);
   const [error, setError] = useState<Error | null>(null);
   const [loading, setLoading] = useState(!!path);
-  const load = useCallback(async () => {
-    if (!path) return;
-    setLoading(true);
-    try {
-      setData(await api<T>(path));
-      setError(null);
-    } catch (e) {
-      setError(e as Error);
-    } finally {
-      setLoading(false);
-    }
+  const seq = useRef(0);
+  const fetchIt = useCallback(
+    async (quiet: boolean) => {
+      if (!path) return;
+      const n = ++seq.current;
+      if (!quiet) setLoading(true);
+      try {
+        const d = await api<T>(path);
+        if (n === seq.current) (setData(d), setError(null));
+      } catch (e) {
+        // A quiet refresh that fails keeps showing what we had.
+        if (n === seq.current && !quiet) setError(e as Error);
+      } finally {
+        if (!quiet) setLoading(false);
+      }
+    },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [path, ...deps]);
+    [path, ...deps],
+  );
+  const load = useCallback(() => fetchIt(false), [fetchIt]);
+  const refresh = useCallback(() => fetchIt(true), [fetchIt]);
   useEffect(() => {
     load();
   }, [load]);
-  return { data, error, loading, reload: load, setData };
+
+  // Back on this screen (it was covered by another one) or back in the app: refresh quietly.
+  const nav = useContext(NavigationContext);
+  const [focused, setFocused] = useState(true);
+  useEffect(() => {
+    if (!nav) return;
+    let first = true;
+    const offFocus = nav.addListener("focus", () => {
+      setFocused(true);
+      if (first) first = false;
+      else void refresh();
+    });
+    const offBlur = nav.addListener("blur", () => setFocused(false));
+    return () => (offFocus(), offBlur());
+  }, [nav, refresh]);
+  const [active, setActive] = useState(AppState.currentState === "active");
+  useEffect(() => {
+    const sub = AppState.addEventListener("change", (s) => {
+      setActive(s === "active");
+      if (s === "active") void refresh();
+    });
+    return () => sub.remove();
+  }, [refresh]);
+  const pollMs = opts.pollMs ?? LIVE_REFRESH_MS;
+  useEffect(() => {
+    if (!pollMs || !focused || !active || !path) return;
+    const t = setInterval(() => void refresh(), pollMs);
+    return () => clearInterval(t);
+  }, [pollMs, focused, active, path, refresh]);
+
+  return { data, error, loading, reload: load, refresh, setData };
 }
 
 export type Me = {
@@ -144,7 +192,7 @@ function resetSocket() {
 }
 function socket() {
   // Token is read lazily on each (re)connect so a fresh login is picked up.
-  shared ??= io(API_URL, { auth: (cb) => void accessToken().then((token) => cb({ token })), transports: ["websocket"] });
+  shared ??= io(API_URL, { auth: (cb) => void freshAccessToken().then((token) => cb({ token })), transports: ["websocket"] });
   return shared;
 }
 

@@ -1,7 +1,7 @@
 import * as ImagePicker from "expo-image-picker";
 import { SaveFormat, manipulateAsync } from "expo-image-manipulator";
 import { Link, router } from "expo-router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Image, Pressable, RefreshControl, ScrollView, View } from "react-native";
 import { api, saveTokens } from "@/lib/api";
 import { useApi, useMe, useRealtime } from "@/lib/hooks";
@@ -46,10 +46,13 @@ export default function Sell() {
 function SellerHome() {
   const c = useColors();
   const { me } = useMe();
-  const drafts = useApi<any[]>("/seller/scans");
+  // Drafts still being read by the AI flip to ready (or failed) on screen by themselves: check every few seconds.
+  const [analyzing, setAnalyzing] = useState(false);
+  const drafts = useApi<any[]>("/seller/scans", [], { pollMs: analyzing ? 4_000 : undefined });
+  useEffect(() => setAnalyzing((drafts.data ?? []).some((d) => d.status === "UPLOADED" || d.status === "ANALYZING")), [drafts.data]);
   const shows = useApi<any[]>("/seller/streams");
   const [adding, setAdding] = useState(false);
-  useRealtime(null, { "scan:updated": () => drafts.reload() });
+  useRealtime(null, { "scan:updated": () => drafts.refresh() });
 
   const seller = me!.seller;
   const pending = (drafts.data ?? []).filter((d) => d.status !== "PUBLISHED");

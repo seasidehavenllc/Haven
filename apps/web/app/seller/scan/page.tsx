@@ -1,5 +1,5 @@
 "use client";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api } from "@/lib/api";
 import { useApi, useRealtime } from "@/lib/hooks";
 import { Empty, ErrorNote, Loading, Money, NotConfigured, Spinner } from "@/components/ui";
@@ -9,7 +9,9 @@ const CONDITIONS = ["NEW", "LIKE_NEW", "GOOD", "FAIR", "POOR", "REFURBISHED"];
 export default function ScanPage() {
   const caps = useApi<any>("/capabilities");
   const cats = useApi<any[]>("/categories");
-  const drafts = useApi<any[]>("/seller/scans");
+  const [analyzing, setAnalyzing] = useState(false);
+  const drafts = useApi<any[]>("/seller/scans", [], { pollMs: analyzing ? 4_000 : undefined });
+  useEffect(() => setAnalyzing((drafts.data ?? []).some((d) => d.status === "UPLOADED" || d.status === "ANALYZING")), [drafts.data]);
   const fileRef = useRef<HTMLInputElement>(null);
   const [files, setFiles] = useState<File[]>([]);
   const [mode, setMode] = useState<"single" | "batch">("single");
@@ -17,7 +19,7 @@ export default function ScanPage() {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<any>(null);
   const [dupes, setDupes] = useState<Record<string, string>>({});
-  useRealtime(null, { "scan:updated": () => drafts.reload() });
+  useRealtime(null, { "scan:updated": () => drafts.refresh() });
 
   async function upload() {
     setBusy(true);
