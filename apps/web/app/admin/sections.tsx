@@ -414,12 +414,30 @@ export function ShowsTab() {
 
 // ── One person ──
 export function UserDetail({ id, staff, onBack }: { id: string; staff: Staff; onBack: () => void }) {
-  const { data: u, loading, error } = useApi<any>(`/admin/users/${id}`);
+  const { data: u, loading, error, reload } = useApi<any>(`/admin/users/${id}`);
+  const [err, setErr] = useState<any>(null);
   if (loading) return <Loading />;
   if (error) return <ErrorNote error={error} />;
+  // Same rules as the server: owners manage staff accounts and bans.
+  const canSetStatus = has(staff, "users.suspend") && (!u.staffRole || staff.role === "OWNER") && (u.status !== "BANNED" || has(staff, "users.ban")) && u.status !== "DELETED";
+  const setStatus = (next: string) => {
+    setErr(null);
+    api(`/admin/users/${u.id}`, { method: "PATCH", body: { status: next } }).then(reload).catch(setErr);
+  };
   return (
     <div className="space-y-4 text-sm">
-      <button className="btn-ghost px-3 py-1.5 text-xs" onClick={onBack}>← All people</button>
+      <div className="flex flex-wrap items-center gap-2">
+        <button className="btn-ghost px-3 py-1.5 text-xs" onClick={onBack}>← All people</button>
+        <a className="btn-ghost px-3 py-1.5 text-xs" href={`/u/${u.handle}`}>View profile</a>
+        {canSetStatus && (
+          <select className="input w-36 py-1.5 text-xs" aria-label="Account status" value={u.status} onChange={(e) => setStatus(e.target.value)}>
+            {["ACTIVE", "SUSPENDED", ...(has(staff, "users.ban") ? ["BANNED"] : [])].map((x) => (
+              <option key={x} value={x}>{status(x)}</option>
+            ))}
+          </select>
+        )}
+      </div>
+      <ErrorNote error={err} />
       <div className="grid gap-3 md:grid-cols-2">
         <div className="panel space-y-1 p-4">
           <b className="text-base">{u.displayName}</b>

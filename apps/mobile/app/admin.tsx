@@ -7,8 +7,8 @@ import { useApi, useMe } from "@/lib/hooks";
 import { Btn, Chip, Empty, ErrorNote, Field, Loading, Notice, T, s, useColors } from "@/components/ui";
 
 const SITE = "https://sales.seasidehavenllc.com";
-type Staff = { role: StaffRole | null; permissions: StaffPermission[]; refundLimitCents: number | null };
-const nice = (x: string) => x.charAt(0) + x.slice(1).toLowerCase().replace(/_/g, " ");
+export type Staff = { role: StaffRole | null; permissions: StaffPermission[]; refundLimitCents: number | null };
+export const nice = (x: string) => x.charAt(0) + x.slice(1).toLowerCase().replace(/_/g, " ");
 
 /**
  * Admin on the phone: the essentials for each staff role. The full panel is on the web.
@@ -96,7 +96,7 @@ function Orders({ staff, onBack }: { staff: Staff; onBack: () => void }) {
   );
 }
 
-function OrderDetail({ id, staff, onBack }: { id: string; staff: Staff; onBack: () => void }) {
+export function OrderDetail({ id, staff, onBack }: { id: string; staff: Staff; onBack: () => void }) {
   const c = useColors();
   const o = useApi<any>(`/admin/orders/${id}`);
   const [amount, setAmount] = useState("");

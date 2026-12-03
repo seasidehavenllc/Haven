@@ -10,6 +10,7 @@ import { socialConfigured, verifySocialToken } from "../lib/social";
 import { z } from "zod";
 import { parse } from "../lib/validate";
 import { audit } from "../lib/audit";
+import { blockedIds } from "./safety";
 
 export const publicUser = (u: { id: string; handle: string; displayName: string; avatarUrl: string | null; roles: string[] }) => ({
   id: u.id,
@@ -84,13 +85,13 @@ export async function authRoutes(app: FastifyInstance) {
       include: { seller: { include: { storefront: true, subscription: { include: { plan: true } } } }, sellerApplication: { select: { status: true, decisionNote: true } } },
     });
     // Live chat arrives over the socket, so the apps hide these people's messages themselves.
-    const blocks = await prisma.userBlock.findMany({ where: { OR: [{ blockerId: u.id }, { blockedId: u.id }] }, select: { blockerId: true, blockedId: true } });
+    const blockedUserIds = await blockedIds(u.id);
     return {
       user: { ...publicUser(user), email: user.email, bio: user.bio, coverUrl: user.coverUrl, hasPassword: !!user.passwordHash, staffRole: user.status === "ACTIVE" ? user.staffRole : null },
       /** The approved-seller check: true only when staff approved this person to sell and go live. */
       canSell: user.seller?.status === "APPROVED",
       sellerApplication: user.sellerApplication,
-      blockedUserIds: [...new Set(blocks.map((b) => (b.blockerId === u.id ? b.blockedId : b.blockerId)))],
+      blockedUserIds,
       seller: user.seller
         ? {
             id: user.seller.id,

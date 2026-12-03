@@ -31,6 +31,12 @@ export default function Admin() {
   const router = useRouter();
   const staff = useApi<Staff>(ready && me?.user.staffRole ? "/admin/me" : null, [ready, me?.user.staffRole]);
   const [tab, setTab] = useState("Overview");
+  // "Account help" on a profile links here with ?user=<id>: open that person in People.
+  const [helpUser, setHelpUser] = useState<string | null>(null);
+  useEffect(() => {
+    const id = new URLSearchParams(window.location.search).get("user");
+    if (id) (setHelpUser(id), setTab("People"));
+  }, []);
   useEffect(() => {
     if (ready && !me?.user.staffRole) router.push("/");
   }, [ready, me, router]);
@@ -54,7 +60,7 @@ export default function Admin() {
       {tab === "Overview" && <RoleBanner staff={s} />}
       {tab === "Overview" && <Overview staff={s} />}
       {tab === "Orders" && <OrdersTab staff={s} />}
-      {tab === "People" && <Users staff={s} />}
+      {tab === "People" && <Users staff={s} initial={helpUser} />}
       {tab === "Reports" && <Reports staff={s} />}
       {tab === "Seller applications" && <SellerApplicationsTab staff={s} />}
       {tab === "Sellers" && <SellersTab />}
@@ -428,9 +434,9 @@ function FeaturePrice({ f, onSave }: { f: any; onSave: (c: number) => void }) {
   );
 }
 
-function Users({ staff }: { staff: Staff }) {
+function Users({ staff, initial }: { staff: Staff; initial?: string | null }) {
   const [q, setQ] = useState("");
-  const [open, setOpen] = useState<string | null>(null);
+  const [open, setOpen] = useState<string | null>(initial ?? null);
   const [err, setErr] = useState<any>(null);
   const { data, loading, reload } = useApi<any[]>(`/admin/users?q=${encodeURIComponent(q)}`, [q]);
   if (open) return <UserDetail id={open} staff={staff} onBack={() => setOpen(null)} />;

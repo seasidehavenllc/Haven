@@ -16,15 +16,34 @@ import { notify } from "../notify";
 export const REPORT_TARGETS = ["video", "comment", "stream", "chat", "user", "product", "review", "post"] as const;
 type Target = (typeof REPORT_TARGETS)[number];
 
+/**
+ * Blocks never involve Haven staff (owner, manager, customer support). Nobody can hide from them or hide
+ * them, so support can always find and help anyone. A block made before someone joined staff is ignored
+ * while they're on staff.
+ */
+const NOT_STAFF = { blocker: { staffRole: null }, blocked: { staffRole: null } };
+
+/** The person's staff role, or null if they aren't staff (or aren't active). */
+export async function staffRoleOf(userId: string | null | undefined) {
+  if (!userId) return null;
+  const u = await prisma.user.findUnique({ where: { id: userId }, select: { staffRole: true, status: true } });
+  return u?.status === "ACTIVE" ? u.staffRole : null;
+}
+
+/** Blocks between two people, either way (staff excluded). */
+export function blocksBetween(a: string, b: string) {
+  return prisma.userBlock.findMany({ where: { OR: [{ blockerId: a, blockedId: b }, { blockerId: b, blockedId: a }], ...NOT_STAFF }, select: { blockerId: true, blockedId: true } });
+}
+
 /** Everyone this person has blocked or been blocked by. Content between them is hidden both ways. */
 export async function blockedIds(userId: string | null | undefined): Promise<string[]> {
   if (!userId) return [];
-  const rows = await prisma.userBlock.findMany({ where: { OR: [{ blockerId: userId }, { blockedId: userId }] }, select: { blockerId: true, blockedId: true } });
+  const rows = await prisma.userBlock.findMany({ where: { OR: [{ blockerId: userId }, { blockedId: userId }], ...NOT_STAFF }, select: { blockerId: true, blockedId: true } });
   return [...new Set(rows.map((r) => (r.blockerId === userId ? r.blockedId : r.blockerId)))];
 }
 
 export async function isBlockedBetween(a: string, b: string) {
-  return !!(await prisma.userBlock.findFirst({ where: { OR: [{ blockerId: a, blockedId: b }, { blockerId: b, blockedId: a }] }, select: { blockerId: true } }));
+  return (await blocksBetween(a, b)).length > 0;
 }
 
 /** Who owns a reported thing, or null if it doesn't exist. */
@@ -71,15 +90,17 @@ export async function safetyRoutes(app: FastifyInstance) {
   // ── Block ──
   app.get("/me/blocks", async (req) => {
     const u = requireUser(req);
-    const rows = await prisma.userBlock.findMany({ where: { blockerId: u.id }, orderBy: { createdAt: "desc" }, include: { blocked: { select: { id: true, handle: true, displayName: true, avatarUrl: true } } } });
+    const rows = await prisma.userBlock.findMany({ where: { blockerId: u.id, ...NOT_STAFF }, orderBy: { createdAt: "desc" }, include: { blocked: { select: { id: true, handle: true, displayName: true, avatarUrl: true } } } });
     return rows.map((r) => ({ ...r.blocked, blockedAt: r.createdAt }));
   });
 
   app.post("/users/:handle/block", async (req) => {
     const u = requireUser(req);
-    const target = await prisma.user.findUnique({ where: { handle: (req.params as { handle: string }).handle }, select: { id: true } });
+    const target = await prisma.user.findUnique({ where: { handle: (req.params as { handle: string }).handle }, select: { id: true, staffRole: true } });
     if (!target) throw notFound("User");
     if (target.id === u.id) throw badRequest("You can't block yourself");
+    if (target.staffRole) throw forbidden("Haven staff accounts can't be blocked. Report them if something's wrong");
+    if (await staffRoleOf(u.id)) throw forbidden("Staff accounts can't block people. Use Report, or the admin tools, instead");
     await prisma.$transaction([
       prisma.userBlock.upsert({ where: { blockerId_blockedId: { blockerId: u.id, blockedId: target.id } }, update: {}, create: { blockerId: u.id, blockedId: target.id } }),
       // Blocking ends any follow between the two people.

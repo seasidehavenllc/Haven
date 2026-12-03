@@ -7,7 +7,7 @@ import { useApi, useMe } from "@/lib/hooks";
 import { block, choose, report } from "@/lib/safety";
 import { manageListing } from "@/lib/listing";
 import { SITE } from "@/components/LiveShow";
-import { Avatar, Empty, ErrorNote, Icon, Loading, T, minPrice, stock, useColors } from "@/components/ui";
+import { Avatar, Chip, Empty, ErrorNote, Icon, Loading, T, minPrice, stock, useColors } from "@/components/ui";
 import { ReviewSection } from "@/components/Reviews";
 import { AutoCarousel } from "@/components/AutoCarousel";
 import { PostCard, RichText, SellerBadge, type Post } from "@/components/PostCard";
@@ -73,6 +73,11 @@ export function ProfileView({ handle, ownTab }: { handle: string; ownTab?: boole
   const cover: string | null = p.blocked ? null : p.coverUrl ?? seller?.storefront?.bannerUrl ?? null;
   const tabs: Tab[] = seller ? ["shop", "posts", "videos", "replies", "media", "reviews", "about"] : ["posts", "replies", "media", "videos", "likes", "about"];
 
+  // Haven staff can't be blocked, and staff don't block people. Staff get account help instead.
+  const staffViewer = !!me?.user.staffRole;
+  const canBlock = !p.isStaff && !staffViewer;
+  const staffActions = staffViewer ? [{ label: "Account help", run: () => router.push(`/account-help/${p.id}`) }] : [];
+
   async function toggleFollow() {
     const next = !p.followedByMe;
     setErr(null);
@@ -99,10 +104,19 @@ export function ProfileView({ handle, ownTab }: { handle: string; ownTab?: boole
   /** The "Following" button: like TikTok, it opens unfollow, block and report. */
   async function followingMenu() {
     if (!me) return;
-    const i = await choose(`@${p.handle}`, ["Unfollow", `Block @${p.handle}`, `Report @${p.handle}`], 1);
-    if (i === 0) await toggleFollow();
-    if (i === 1 && (await block(p.handle))) await Promise.all([reloadMe(), profile.reload(), videos.reload()]);
-    if (i === 2) await report("user", p.id, `@${p.handle}`);
+    await pick([
+      { label: "Unfollow", run: toggleFollow },
+      ...(canBlock ? [{ label: `Block @${p.handle}`, destructive: true, run: async () => void ((await block(p.handle)) && (await Promise.all([reloadMe(), profile.reload(), videos.reload()]))) }] : []),
+      ...staffActions,
+      { label: `Report @${p.handle}`, run: () => report("user", p.id, `@${p.handle}`) },
+    ]);
+  }
+
+  /** Show a menu of actions and run the one picked. */
+  async function pick(items: { label: string; destructive?: boolean; run: () => unknown }[]) {
+    const d = items.findIndex((x) => x.destructive);
+    const i = await choose(`@${p.handle}`, items.map((x) => x.label), d < 0 ? undefined : d);
+    if (i >= 0) await items[i].run();
   }
 
   function message() {
@@ -112,13 +126,15 @@ export function ProfileView({ handle, ownTab }: { handle: string; ownTab?: boole
 
   async function more() {
     if (!me || p.isMe) return;
-    const i = await choose(`@${p.handle}`, [`Report @${p.handle}`, p.blockedByMe ? `Unblock @${p.handle}` : `Block @${p.handle}`], 1);
-    if (i === 0) await report("user", p.id, `@${p.handle}`);
-    if (i === 1) {
-      if (p.blockedByMe) await api(`/users/${p.handle}/block`, { method: "DELETE" }).catch(setErr);
-      else if (!(await block(p.handle))) return;
-      await Promise.all([reloadMe(), profile.reload(), videos.reload()]);
-    }
+    await pick([
+      ...staffActions,
+      { label: `Report @${p.handle}`, run: () => report("user", p.id, `@${p.handle}`) },
+      ...(p.blockedByMe
+        ? [{ label: `Unblock @${p.handle}`, run: async () => (await api(`/users/${p.handle}/block`, { method: "DELETE" }).catch(setErr), await Promise.all([reloadMe(), profile.reload(), videos.reload()])) }]
+        : canBlock
+          ? [{ label: `Block @${p.handle}`, destructive: true, run: async () => void ((await block(p.handle)) && (await Promise.all([reloadMe(), profile.reload(), videos.reload()]))) }]
+          : []),
+    ]);
   }
 
   async function addToCart(prod: any) {
@@ -184,13 +200,13 @@ export function ProfileView({ handle, ownTab }: { handle: string; ownTab?: boole
             ) : p.blocked ? (
               <>
                 <Round icon="share-outline" onPress={share} label="Share" />
-                {me && <Round icon="ellipsis-horizontal" onPress={more} label="More: report or block" />}
+                {me && <Round icon="ellipsis-horizontal" onPress={more} label={canBlock ? "More: report or block" : "More"} />}
               </>
             ) : (
               <>
-                {me && <Round icon="ellipsis-horizontal" onPress={more} label="More: report or block" />}
+                {me && <Round icon="ellipsis-horizontal" onPress={more} label={canBlock ? "More: report or block" : "More"} />}
                 <Round icon="mail-outline" onPress={message} label="Message" />
-                {p.followedByMe ? <Pill label="Following" onPress={followingMenu} accessibilityLabel="Following. Unfollow, block or report" /> : <Pill label="Follow" onPress={toggleFollow} tone="solid" />}
+                {p.followedByMe ? <Pill label="Following" onPress={followingMenu} accessibilityLabel={canBlock ? "Following. Unfollow, block or report" : "Following. Unfollow or report"} /> : <Pill label="Follow" onPress={toggleFollow} tone="solid" />}
               </>
             )}
           </View>
@@ -204,6 +220,12 @@ export function ProfileView({ handle, ownTab }: { handle: string; ownTab?: boole
         </View>
         <T size={15} color={c.muted} lines={1}>@{p.handle}</T>
       </View>
+      {(p.isStaff || (p.accountStatus && p.accountStatus !== "ACTIVE")) && (
+        <View style={{ flexDirection: "row", gap: 6 }}>
+          {p.isStaff && <Chip label="Haven team" color={c.brand} />}
+          {p.accountStatus && p.accountStatus !== "ACTIVE" && <Chip label={`Account ${p.accountStatus.toLowerCase()}`} color={c.live} />}
+        </View>
+      )}
       {p.bio ? <RichText text={p.bio} /> : seller?.storefront?.description ? <RichText text={seller.storefront.description} /> : null}
 
       <View style={{ flexDirection: "row", flexWrap: "wrap", columnGap: 14, rowGap: 4 }}>

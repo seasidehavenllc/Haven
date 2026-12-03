@@ -68,7 +68,13 @@ export default function Profile({ params }: { params: Promise<{ handle: string }
                 Edit profile
               </Link>
             )}
-            {me && !p.isMe && !p.blockedByMe && <SafetyMenu target="user" targetId={p.id} what={`@${p.handle}`} handle={p.handle} />}
+            {me?.user.staffRole && !p.isMe && (
+              <Link href={`/admin?user=${p.id}`} className="btn-ghost">
+                Account help
+              </Link>
+            )}
+            {/* Haven staff can't be blocked, and staff don't block people, so they only get Report. */}
+            {me && !p.isMe && !p.blockedByMe && <SafetyMenu target="user" targetId={p.id} what={`@${p.handle}`} handle={p.isStaff || me.user.staffRole ? undefined : p.handle} />}
             {!p.isMe && !p.blocked && (
               <button className={p.followedByMe ? "btn-ghost" : "btn-primary"} onClick={toggleFollow}>
                 {p.followedByMe ? "Following" : "Follow"}
@@ -87,6 +93,12 @@ export default function Profile({ params }: { params: Promise<{ handle: string }
             {p.seller && <SellerBadge />}
           </h1>
           <p className="text-muted">@{p.handle}</p>
+          {(p.isStaff || (p.accountStatus && p.accountStatus !== "ACTIVE")) && (
+            <div className="mt-1 flex gap-2">
+              {p.isStaff && <span className="chip">Haven team</span>}
+              {p.accountStatus && p.accountStatus !== "ACTIVE" && <span className="chip text-live">Account {p.accountStatus.toLowerCase()}</span>}
+            </div>
+          )}
           {p.bio && <p className="mt-2 max-w-xl whitespace-pre-wrap text-[15px]">{p.bio}</p>}
           <div className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-sm">
             {stat(p.followerCount, p.followerCount === 1 ? "follower" : "followers")}

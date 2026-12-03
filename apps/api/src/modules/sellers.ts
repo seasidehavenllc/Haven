@@ -8,7 +8,7 @@ import { parse } from "../lib/validate";
 import { audit } from "../lib/audit";
 import { notify } from "../notify";
 import { ratingSummary } from "./reviews";
-import { blockedIds } from "./safety";
+import { blockedIds, blocksBetween, isBlockedBetween, staffRoleOf } from "./safety";
 import { geocodeCity } from "../lib/geocode";
 
 /** Units sold count orders that were paid for and not cancelled or refunded. Test orders don't count. */
@@ -206,6 +206,8 @@ export async function sellerRoutes(app: FastifyInstance) {
         coverUrl: true,
         bio: true,
         createdAt: true,
+        status: true,
+        staffRole: true,
         seller: {
           select: {
             id: true,
@@ -219,16 +221,21 @@ export async function sellerRoutes(app: FastifyInstance) {
       },
     });
     if (!u) throw notFound("User");
-    const [videoCount, mine, block, shop] = await Promise.all([
+    const [videoCount, mine, block, shop, viewerRole] = await Promise.all([
       prisma.video.count({ where: { creatorId: u.id, status: "READY" } }),
       req.user ? prisma.follow.findUnique({ where: { followerId_followeeId: { followerId: req.user.id, followeeId: u.id } } }) : null,
-      req.user ? prisma.userBlock.findMany({ where: { OR: [{ blockerId: req.user.id, blockedId: u.id }, { blockerId: u.id, blockedId: req.user.id }] } }) : [],
+      req.user ? blocksBetween(req.user.id, u.id) : [],
       u.seller?.status === "APPROVED" ? shopSummary(u.seller.id) : null,
+      staffRoleOf(req.user?.id),
     ]);
-    const { _count, seller, ...rest } = u;
+    const { _count, seller, status, staffRole, ...rest } = u;
     const blockedByMe = block.some((b) => b.blockerId === req.user?.id);
     return {
       ...rest,
+      /** Haven staff: they can't be blocked, so the apps hide Block on their profile. */
+      isStaff: !!staffRole,
+      // Staff viewers get the account status so they can see a suspended account and help.
+      ...(viewerRole ? { accountStatus: status } : {}),
       // Only approved sellers show a shop on their profile.
       seller: seller?.status === "APPROVED" ? { id: seller.id, businessName: seller.businessName, since: seller.createdAt, storefront: seller.storefront, ...shop } : null,
       followerCount: _count.followers,
@@ -253,7 +260,7 @@ export async function sellerRoutes(app: FastifyInstance) {
     const u = await prisma.user.findUnique({ where: { handle: (req.params as { handle: string }).handle }, select: { id: true, seller: { select: { id: true, status: true } } } });
     if (!u) throw notFound("User");
     if (!u.seller || u.seller.status !== "APPROVED") return { products: [], total: 0, next: null };
-    if (req.user && (await prisma.userBlock.findFirst({ where: { OR: [{ blockerId: req.user.id, blockedId: u.id }, { blockerId: u.id, blockedId: req.user.id }] } })))
+    if (req.user && (await isBlockedBetween(req.user.id, u.id)))
       return { products: [], total: 0, next: null };
     const words = (q.q ?? "").split(/\s+/).filter(Boolean).slice(0, 6);
     const where = {
@@ -318,11 +325,7 @@ export async function sellerRoutes(app: FastifyInstance) {
       );
       const u = await prisma.user.findUnique({ where: { handle: (req.params as { handle: string }).handle }, select: { id: true } });
       if (!u) throw notFound("User");
-      const hidden = req.user
-        ? (await prisma.userBlock.findMany({ where: { OR: [{ blockerId: req.user.id }, { blockedId: req.user.id }] }, select: { blockerId: true, blockedId: true } })).map((b) =>
-            b.blockerId === req.user!.id ? b.blockedId : b.blockerId,
-          )
-        : [];
+      const hidden = await blockedIds(req.user?.id);
       // `sellers=true` keeps only approved sellers (the "Sellers" tab).
       const person = { status: "ACTIVE" as const, id: { notIn: hidden }, ...(q.sellers === "true" ? { seller: { status: "APPROVED" as const } } : {}) };
       const where = kind === "followers" ? { followeeId: u.id, follower: person } : { followerId: u.id, followee: person };
@@ -346,7 +349,7 @@ export async function sellerRoutes(app: FastifyInstance) {
     const { id } = req.params as { id: string };
     if (id === u.id) throw conflict("You cannot follow yourself");
     if (!(await prisma.user.findUnique({ where: { id, status: "ACTIVE" }, select: { id: true } }))) throw notFound("User");
-    if (await prisma.userBlock.findFirst({ where: { OR: [{ blockerId: u.id, blockedId: id }, { blockerId: id, blockedId: u.id }] } })) throw conflict("You can't follow this person");
+    if (await isBlockedBetween(u.id, id)) throw conflict("You can't follow this person");
     const n = await prisma.$executeRaw`INSERT INTO "Follow" ("followerId", "followeeId") VALUES (${u.id}, ${id}) ON CONFLICT DO NOTHING`;
     if (n) {
       const me = await prisma.user.findUniqueOrThrow({ where: { id: u.id }, select: { displayName: true, handle: true } });
