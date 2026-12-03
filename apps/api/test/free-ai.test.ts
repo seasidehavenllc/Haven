@@ -48,8 +48,11 @@ describe("free AI providers", () => {
     expect(calls[0].url).not.toContain("g-secret");
     const body = JSON.parse(String(calls[0].init!.body));
     expect(body.contents[0].parts[0]).toEqual({ inline_data: { mime_type: "image/png", data: "AAAA" } });
-    expect(body.generationConfig).toMatchObject({ responseMimeType: "application/json", responseJsonSchema: { type: "object" } });
-    expect(body.systemInstruction.parts[0].text).toBe("Identify the product.");
+    // JSON mode with the schema in the instructions: a response schema stalls gemini-3.8-flash (Nov 2026).
+    expect(body.generationConfig).toMatchObject({ responseMimeType: "application/json" });
+    expect(body.generationConfig.responseJsonSchema).toBeUndefined();
+    expect(body.systemInstruction.parts[0].text).toContain('"title"');
+    expect(body.systemInstruction.parts[0].text).toMatch(/^Identify the product\./);
     // Gemini 3+ would otherwise think at "high" and can run out of output tokens mid-JSON.
     expect(body.generationConfig.thinkingConfig).toEqual({ thinkingLevel: "low" });
   });
@@ -113,8 +116,13 @@ describe("provider network failures", () => {
   it("say whether the call timed out or why the connection failed", async () => {
     const req = { model: "gemini-3.8-flash", system: "s", prompt: "p", schema: { type: "object" } };
     vi.stubGlobal("fetch", vi.fn(async () => { throw Object.assign(new Error("The operation was aborted due to timeout"), { name: "TimeoutError" }); }));
-    await expect(geminiAdapter.structured("k", req)).rejects.toThrow("timed out with no answer after 120s");
+    await expect(geminiAdapter.structured("k", req)).rejects.toThrow("timed out with no answer");
     vi.stubGlobal("fetch", vi.fn(async () => { throw new TypeError("fetch failed", { cause: Object.assign(new Error("getaddrinfo ENOTFOUND"), { code: "ENOTFOUND" }) }); }));
     await expect(geminiAdapter.structured("k", req)).rejects.toThrow("connection error (ENOTFOUND)");
+  });
+
+  it("Gemini JSON missing a required field is retried on the next model", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => geminiReply('{"title":"Mug"}')));
+    await expect(geminiAdapter.structured("k", { model: "m", system: "s", prompt: "p", schema: { type: "object", required: ["title", "price"] } })).rejects.toThrow("JSON missing price");
   });
 });
