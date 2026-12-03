@@ -77,6 +77,9 @@ export default function Terms() {
         Haven is provided &ldquo;as is&rdquo;. Sellers, not Haven, make and are responsible for the items they sell. To the extent the law allows, Haven isn&rsquo;t liable for indirect or consequential losses.
       </p>
 
+      <h2>Governing law</h2>
+      <p>These terms are governed by the laws of the Commonwealth of Virginia and applicable U.S. federal law, without regard to conflict-of-law rules. Any dispute will be handled in the state or federal courts located in Virginia, unless the law where you live gives you the right to bring it elsewhere.</p>
+
       <h2>Changes and contact</h2>
       <p>
         We may update these terms and will change the date above when we do. Questions or concerns: <a className="underline" href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>.
